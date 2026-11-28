@@ -311,8 +311,18 @@ def cmd_build(a):
 def cmd_verify(a):
     man = load_json(a.manifest)
     url = a.url or (man.get("config") or {}).get("live", {}).get("url") or "https://stelticai.com/"
+    if "baseline" in man and "link_targets" in man:
+        from .design_snapshot import verify_published
+        failures = verify_published(man, url, a.workers, not a.no_links)
+        for failure in failures:
+            print(failure)
+        print(f"Checked {len(man['files'])} uploaded files and {0 if a.no_links else len(man['link_targets'])} link targets.")
+        return int(bool(failures))
     pages = None
     pub = man.get("pub_root")
+    if pub and not os.path.isabs(pub):
+        from .design_snapshot import local_path
+        pub=str(local_path(os.path.join(os.path.dirname(os.path.abspath(a.manifest)),pub)))
     if not a.no_links and pub and os.path.isdir(pub):
         pages = [f["path"] for f in man["files"] if f["path"].endswith(("index.json",)) or
                  (SC.is_page(os.path.basename(f["path"])) and f["bytes"] <= SC.MAX_PAGE_BYTES)]
@@ -349,7 +359,83 @@ def main(argv=None):
     v.add_argument("--manifest", required=True)
     v.add_argument("--url")
     v.add_argument("--no-links", action="store_true")
+    v.add_argument("--workers", type=int, default=4, help="parallel reads for a design publication (1–8)")
     v.set_defaults(fn=cmd_verify)
+    capture = sub.add_parser(
+        "capture-design-baseline", help="read public files before replacing the India designs"
+    )
+    capture.add_argument(
+        "--paths", required=True, help="JSON list of paths, or a publication.json with a files list"
+    )
+    capture.add_argument("--out", required=True, help="local rollback snapshot folder")
+    capture.add_argument("--url", default="https://stelticai.com/")
+    capture.add_argument("--workers", type=int, default=4)
+    capture.add_argument(
+        "--resume",
+        action="store_true",
+        help="reuse previously hashed local snapshot files and confirmed missing paths",
+    )
+
+    def capture_files(args):
+        from .design_snapshot import capture
+
+        snapshot = capture(load_json(args.paths), args.out, args.url, args.workers, args.resume)
+        print(f"Baseline recorded for {len(snapshot['files'])} public paths")
+        return 0
+
+    capture.set_defaults(fn=capture_files)
+    indexes = sub.add_parser(
+        "design-indexes", help="refresh the public cards from verified native and openBIM results"
+    )
+    indexes.add_argument("--native", required=True, help="private native jobs ZIP, read locally")
+    indexes.add_argument(
+        "--validation", required=True, help="openBIM validation directory with acceptance and comparison records"
+    )
+    indexes.add_argument("--live-root", required=True, help="public tree with the live HR and CFS indexes")
+    indexes.add_argument("--out", required=True, help="output directory for two public indexes and path-map.json")
+
+    def design_indexes(args):
+        from .design_indexes import create
+
+        print(
+            f"Prepared {len(create(args.native, args.validation, args.live_root, args.out))} public design entries"
+        )
+        return 0
+
+    indexes.set_defaults(fn=design_indexes)
+    issue = sub.add_parser("publish-designs", help="build verified current-design upload and rollback ZIPs")
+    issue.add_argument("--stage", required=True, help="public files and publication.json")
+    issue.add_argument("--snapshot", required=True, help="verified snapshot from capture-design-baseline")
+    issue.add_argument("--out", required=True, help="a new or empty publication directory")
+    issue.add_argument("--name", default="Steltic-India-website")
+
+    def publish_designs(args):
+        from .design_publish import publish
+
+        result = publish(args.stage, args.snapshot, args.out, args.name)
+        print(
+            f"Built and verified {result['n_files']} current-design files. See {args.out}/UPLOAD_INSTRUCTIONS.txt"
+        )
+        return 0
+
+    issue.set_defaults(fn=publish_designs)
+    pre = sub.add_parser(
+        "verify-design-baseline", help="confirm the site's content still matches the rollback baseline"
+    )
+    pre.add_argument("--manifest", required=True)
+    pre.add_argument("--url")
+    pre.add_argument("--workers", type=int, default=4)
+
+    def verify_before(args):
+        from .design_snapshot import baseline
+
+        man = load_json(args.manifest)
+        changed = baseline(man, args.url or man["config"]["live"]["url"], args.workers)
+        for path in changed:
+            print("BASELINE CHANGED", path)
+        return int(bool(changed))
+
+    pre.set_defaults(fn=verify_before)
     s = sub.add_parser("scan", help="the public-text scan of a public_html folder")
     s.add_argument("root")
     s.add_argument("--max", type=int, default=200)
