@@ -221,18 +221,20 @@ def remove_env(mod_id: str):
     invalidate(mod_id)
 
 
-def install_optional(m: Manifest, group: str, log=print):
+def install_optional(m: Manifest, group: str, log=print, *, source: pathlib.Path | None = None):
     """Install one declared optional dependency group into the module's venv."""
     spec = (m.optional or {}).get(group)
     if not spec:
         raise EnvError(f"{m.id} declares no optional group {group!r}")
-    reqs = spec.get("requirements") or []
+    reqs = [str(source)] if source is not None else spec.get("requirements") or []
     if not reqs:
         return
     if not env_ready(m.id):
         raise EnvError(f"install {m.name} first")
     uv = ensure_uv(log=log)
     log(f"[hub] installing {spec.get('label', group)} into {m.id}")
+    if source is not None:
+        log(f"[hub] using installed module source {source}")
     rc = _stream([uv, "pip", "install", "--python", str(python_bin(m.id)), *reqs], log=log)
     if rc != 0:
         raise EnvError(f"could not install {group} for {m.id}")

@@ -54,6 +54,32 @@ def test_openbim_uses_native_design_jobs_and_the_selected_hub_project():
     assert exporter["requirements"] == [f"steltic-openbim-india @ git+{source}.git@{module.branch}"]
 
 
+@pytest.mark.parametrize("installed", [False, True])
+def test_cfs_exporter_installs_from_the_selected_openbim_source(monkeypatch, tmp_path, installed):
+    from fastapi.testclient import TestClient
+    from steltic_hub import envs, main
+
+    producer, companion = "steltic_CFS_india", "steltic_openbim_india"
+    checkout = tmp_path / "linked openBIM"
+    monkeypatch.setattr(main.REG, "is_installed", lambda mid: mid == companion and installed)
+    monkeypatch.setattr(main.REG, "module_root", lambda mid: checkout)
+    monkeypatch.setattr(envs, "env_ready", lambda mid: mid == producer)
+    monkeypatch.setattr(envs, "ensure_uv", lambda log: "uv")
+    commands = []
+
+    def capture(cmd, **kwargs):
+        commands.append(cmd)
+        return 0
+
+    monkeypatch.setattr(envs, "_stream", capture)
+    with TestClient(main.app) as client:
+        response = client.post(f"/api/modules/{producer}/optional/openbim")
+    assert '"ok": true' in response.text
+    fallback = main.REG.manifest(producer).optional["openbim"]["requirements"][0]
+    source = str(checkout) if installed else fallback
+    assert commands == [["uv", "pip", "install", "--python", str(envs.python_bin(producer)), source]]
+
+
 def test_no_module_specific_code_in_the_hub():
     """The hub must never BRANCH on a module id -- that is the whole modularity claim.
 

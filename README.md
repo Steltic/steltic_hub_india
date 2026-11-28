@@ -379,6 +379,8 @@ access violation) with no traceback — gets one line saying what the code means
 from `run.crash_hint` when the manifest gives one (the PDF converter's: run again, it resumes from the last
 finished chunk).
 
+An optional component can set `prefer_installed_module` to the module that provides its Python package. CFS uses the installed openBIM checkout to build its handoff exporter in the CFS environment. If openBIM is absent, the Hub uses the component’s listed `requirements` to install the exporter from GitHub.
+
 A tab whose run says `"continues": "<tab id>"` picks up an interrupted run of that tab (same
 module, same `run.kind`) from the state that run saved in the project — HR Steel's and CFS's
 *Continue* resume a *Design* from `conversation.json`, and pressing it with no fields is a plain
