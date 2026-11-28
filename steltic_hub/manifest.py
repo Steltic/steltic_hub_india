@@ -326,7 +326,7 @@ class Manifest:
     # Heavy, rarely-needed dependencies stay OUT of the base install and are fetched on demand.
     # grokbot's Docling is the case in point: querying the corpus needs only stdlib + sqlite3,
     # while converting a PDF pulls a pinned ML stack nobody should wait for at install time.
-    optional: dict = field(default_factory=dict)   # {group: {label, requirements, help, probe_import}}
+    optional: dict = field(default_factory=dict)   # {group: {label, requirements, help, probe_import, prefer_installed_module}}
     env_vars: dict = field(default_factory=dict)
     needs: list = field(default_factory=list)   # ids of modules whose checkout path we export
     # Modules this one can run commands in WHEN they are installed -- a soft `needs`. Each installed one

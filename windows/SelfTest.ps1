@@ -267,7 +267,9 @@ if ($ready) {
     $tag = if ($m.status.linked) { "LINKED $($m.status.linked)" } elseif ($m.status.env_ready) { 'ready' } else { 'not installed' }
     Log "      $($m.name.PadRight(18)) tabs=$($m.tabs.Count)  $tag"
   }
-  Check "the six catalog modules + the smoke module are present" ($state.modules.Count -ge 7) "$($state.modules.Count) modules"
+  Check "the eight catalog modules and the smoke module are present" ($state.modules.Count -ge 9) "$($state.modules.Count) modules"
+  $bim = $state.modules | Where-Object { $_.id -eq 'steltic_openbim_india' }
+  Check "openBIM India offers all four project tabs" (($bim.tabs.id -join ',') -eq 'drawings,ifc-import,ifc-export,files') "$($bim.name)"
   $dv = $state.modules | Where-Object { $_.id -eq 'steltic_variations' }
   Check "Design variations is listed as bundled" ([bool]$dv.bundled) "$($dv.name)"
   $pa = $state.modules | Where-Object { $_.id -eq 'steltic_probabilistic' }

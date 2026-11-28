@@ -427,7 +427,11 @@ async def install_optional(mod_id: str, group: str):
         raise HTTPException(404, f"{mod_id} has no optional component {group!r}")
 
     def work(log):
-        envs.install_optional(m, group, log=log)
+        source = None
+        preferred = m.optional[group].get("prefer_installed_module")
+        if preferred and any(other.id == preferred for other in REG.known()) and REG.is_installed(preferred):
+            source = REG.module_root(preferred)
+        envs.install_optional(m, group, log=log, source=source)
         return group
     return _threaded_sse(work)
 

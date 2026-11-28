@@ -6,7 +6,7 @@
 
 ![Steltic Hub India](docs/img/social_hub.png)
 
-One local app over every Steltic India module: HR steel (IS 800), cold-formed steel (IS 801 / IS 811), nonlinear checks, the IS corpus, design variations and probabilistic analysis.
+Steltic Hub India brings HR steel (IS 800), cold-formed steel (IS 801 / IS 811), nonlinear checks, the IS corpus, design variations and probabilistic analysis into one local app. openBIM India turns an HR or CFS design handoff into metric PDF drawings and an IFC4 model.
 
 - **Start here.** The Hub installs the design modules for you.
 - **See the output first:** 39 worked Indian designs and 24 nonlinear runs with reports and 3D models at
@@ -35,12 +35,15 @@ One local app over every Steltic India module: HR steel (IS 800), cold-formed st
       ^
    admin         <- bundled in the hub: batch plans across projects and modules through
    (server)         the hub's own /api/run, the standards conversion queue, and help
+
+   HR or CFS job --> openBIM India --> drawings.pdf + model.ifc in the selected Hub project
 ```
 
 | module id | name in the window | repo | what it is |
 |---|---|---|---|
 | `steltic_india` | HR Steel (IS 800) | [Steltic/steltic_india](https://github.com/Steltic/steltic_india) | hot-rolled steel design agent: IS 800:2007 limit state, IS 875 loads, IS 1893 (Part 1):2016 + Amd 1/2 seismic, IS 18168:2023 detailing; 20 `IN_Ex1 … IN_Ex20` example briefs, most common building types first (IN_Ex1–IN_Ex5, the PEB sheds, with the PEB release) |
 | `steltic_CFS_india` | CFS (IS 801) + IS 800 braced frames | [Steltic/steltic_CFS_india](https://github.com/Steltic/steltic_CFS_india) | cold-formed members (studs, tracks, joists, purlins, girts) to IS 801 / IS 811 working stress, the lateral system a hot-rolled IS 800 Section 12 braced or moment frame; 15 `IN_CFS_Ex*` briefs |
+| `steltic_openbim_india` | openBIM India | [Steltic/steltic_openBIM_india](https://github.com/Steltic/steltic_openBIM_india) | metric drawing sets and IFC4 models from HR and CFS jobs, plus IFC import and model review |
 | `steltic_nonlinear_india` | Nonlinear (SNL-IN) | [Steltic/steltic_nonlinear_india](https://github.com/Steltic/steltic_nonlinear_india) | pushover, NLRHA and the direct design method on an HR Steel package, the IS 1893 elastic spectrum at DBE and MCE, the four-analyses sheet, the Feedback loops. **IS 1893 (Part 1):2016 provides no acceptance criteria for nonlinear analysis; results are for information** — no verdict is printed |
 | `engineering_rag_india` | IS corpus (your own conversions) | bundled (`catalog/engineering_rag_india/`) | the corpus tooling (convert, index, search, validate, import) and `rag_server.py`, which answers the agents' `RAG_API_URL`. **No standard text ships with the hub**: you build the corpus from BIS PDFs you licensed yourself (see *Building the IS corpus*) |
 | `steltic_variations` | Design variations | bundled (`catalog/steltic_variations/`) | one brief → N variations, each designed by HR Steel, scored in SI / INR; for a PEB shed, HR Steel's deterministic PEB lever study (no LLM) |
@@ -376,6 +379,8 @@ access violation) with no traceback — gets one line saying what the code means
 from `run.crash_hint` when the manifest gives one (the PDF converter's: run again, it resumes from the last
 finished chunk).
 
+An optional component can set `prefer_installed_module` to the module that provides its Python package. CFS uses the installed openBIM checkout to build its handoff exporter in the CFS environment. If openBIM is absent, the Hub uses the component’s listed `requirements` to install the exporter from GitHub.
+
 A tab whose run says `"continues": "<tab id>"` picks up an interrupted run of that tab (same
 module, same `run.kind`) from the state that run saved in the project — HR Steel's and CFS's
 *Continue* resume a *Design* from `conversation.json`, and pressing it with no fields is a plain
@@ -396,6 +401,15 @@ instead. An HR Steel package is `brief.txt`, `cfg.py`, `load_plan.json`, `seismi
 `design/` (`calc_package.json`, `member_schedule.csv`, …), `report.html`, `viewer_3d.html`, `rag/`,
 `STATUS.md` and `EOR_inputs.json`; the Design tab links the report, the 3D model, the status sheet
 and the EOR inputs, and the Files tab shows the rest.
+
+### Drawings and IFC with openBIM India
+
+1. Open **Modules**, find **openBIM India** and click **Install**. To export a physical layout from CFS, also click **Install openBIM handoff exporter** on the installed CFS module card.
+2. Export the physical layout from the HR or CFS design job. Both exporters write `design/openbim_handoff.json` alongside the native calculations. [HR and CFS export instructions](https://github.com/Steltic/steltic_openBIM_india#use-a-native-india-job)
+3. Select the destination project in the Hub. Open **openBIM India → Steltic import**, select the source job and click **Import job**. The source list includes local HR and CFS jobs with an exported handoff. You can also upload a handoff file here.
+4. Open **Files** for the revision’s `drawings.pdf`, `model.ifc`, drawing register and validation certificate. Use **IFC import** to review an existing model and **IFC export** to download a model from the selected project.
+
+Find drawing sets and IFC models for 21 HR and 15 CFS buildings in the [openBIM India example index](https://github.com/Steltic/steltic_openBIM_india/blob/main/validation/README.md).
 
 ## The LLM connection
 
@@ -765,7 +779,7 @@ identity; the differences are in what it fronts and what the bundled modules rea
 | package / version | `steltic-hub` 0.2.2 | `steltic-hub-india` 0.2.2 (Python package still `steltic_hub`) |
 | title, port, data dir | Steltic Hub, 8300, `Steltic`, module ports 8410+ | Steltic Hub India, 8301, `steltic_hub_india`, module ports 8460+ |
 | accents | the viewer bundle's orange / green / blue | saffron `#ff9933` (HR Steel), India green `#3cb043` (CFS), navy-blue `#7b93e8` (Nonlinear, corpus) on the same dark shell |
-| catalog | `steltic`, `steltic_cfs`, `steltic_nonlinear`, `steltic_grokbot` | `steltic_india`, `steltic_CFS_india`, `steltic_nonlinear_india`; `engineering_rag_india` (IS corpus) is bundled |
+| catalog | `steltic`, `steltic_cfs`, `steltic_nonlinear`, `steltic_grokbot` | `steltic_india`, `steltic_CFS_india`, `steltic_openbim_india`, `steltic_nonlinear_india` and the bundled IS corpus (`engineering_rag_india`) |
 | example briefs | `ex1 … ex35` / `redesign` (HR), `ex1 … ex30` (CFS) | `in1 … in20` (the 20 `IN_Ex*` briefs) / `in1 … in15` (the 15 `IN_CFS_Ex*` briefs), most common types first |
 | brief fields | SDC, Ss / S1, site class, risk category, ft / psf / mph | zone II–V, Z, soil type I–III, importance factor I, R, Vb (m/s), imposed loads (kN/m²), IS 2062 (Part 1) grade; every label in SI |
 | corpus | `steltic_grokbot` + the "phase2" OpenSees / examples data; the user converts AISC / ASCE / AISI PDFs | the hub bundles the corpus tooling and ships no standard text; the user converts their own licensed BIS PDFs, has a frontier LLM agent fix the first pass (`CORPUS_FIX_LLM_INSTRUCTIONS.md`) and imports the result; no OpenSees or examples collections |
@@ -785,7 +799,7 @@ steltic_hub/
   manifest.py    the module contract                       runners.py   server supervision + run execution
   envs.py        per-module venvs via uv                   jobs.py      shared project folders
   main.py        FastAPI app
-  catalog/       manifests for the three India module repos, and the bundled modules: the IS
+  catalog/       manifests for the four India module repos, and the bundled modules: the IS
                  corpus (engineering_rag_india/: scripts/ the corpus tooling, rag_server.py the
                  grounding server), Design variations (steltic_variations/), Probabilistic
                  analysis (steltic_probabilistic/) and Admin (steltic_admin/)
