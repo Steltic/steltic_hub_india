@@ -15,7 +15,15 @@
     "install": [
       "-e",
       "."
-    ]
+    ],
+    "optional": {
+      "openbim": {
+        "label": "openBIM handoff exporter",
+        "help": "Export the physical layout and its native CFS design references for openBIM India.",
+        "requirements": ["steltic-openbim-india @ git+https://github.com/Steltic/steltic_openBIM_india.git@main"],
+        "probe_import": ["steltic_openbim_india.model", "steltic_openbim_india.profiles"]
+      }
+    }
   },
   "env_vars": {
     "DATA_DIR": "{data_dir}/modules_data/steltic_CFS_india",

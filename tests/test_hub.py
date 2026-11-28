@@ -15,7 +15,7 @@ from steltic_hub import config, jobs, runners                            # noqa:
 # ---------------------------------------------------------------- catalog
 def test_every_bundled_manifest_parses():
     cat = load_catalog(config.CATALOG_DIR)
-    assert set(cat) == {"steltic_india", "steltic_CFS_india", "steltic_nonlinear_india", "engineering_rag_india", "steltic_variations",
+    assert set(cat) == {"steltic_india", "steltic_CFS_india", "steltic_openbim_india", "steltic_nonlinear_india", "engineering_rag_india", "steltic_variations",
                         "steltic_probabilistic", "steltic_admin"}
     for m in cat.values():
         assert m.tabs and m.name
@@ -30,6 +30,30 @@ def test_every_bundled_manifest_parses():
         assert (config.CATALOG_DIR / pr.bundled / f).is_file()
 
 
+def test_openbim_uses_native_design_jobs_and_the_selected_hub_project():
+    from steltic_hub.registry import Registry
+
+    registry = Registry()
+    module = registry.manifest("steltic_openbim_india")
+    source = "https://github.com/Steltic/steltic_openBIM_india"
+    assert (module.git, module.branch, module.python, module.install) == (source, "main", "3.12", [".[hub]"])
+    assert [(t.id, t.src) for t in module.tabs if t.kind == "embed"] == [
+        ("drawings", "/?project={job}"),
+        ("ifc-import", "/ifc-import?project={job}"),
+        ("ifc-export", "/ifc-export?project={job}"),
+    ]
+    assert any(t.kind == "files" for t in module.tabs)
+    project = "Factory_A"
+    ctx = runners.base_ctx(module, project, registry)
+    env = runners.expand(module.env_vars, ctx)
+    for family, producer in (("HR", "steltic_india"), ("CFS", "steltic_CFS_india")):
+        assert pathlib.Path(env[f"{family}_JOBS"]) / project == pathlib.Path(ctx[f"out.{producer}"])
+    assert pathlib.Path(env["OPENBIM_JOBS"]) / project == jobs.job_path(project)
+    assert pathlib.Path(runners.expand(module.output_root, ctx)) == jobs.job_path(project)
+    exporter = registry.manifest("steltic_CFS_india").optional["openbim"]
+    assert exporter["requirements"] == [f"steltic-openbim-india @ git+{source}.git@{module.branch}"]
+
+
 def test_no_module_specific_code_in_the_hub():
     """The hub must never BRANCH on a module id -- that is the whole modularity claim.
 
@@ -38,7 +62,7 @@ def test_no_module_specific_code_in_the_hub():
     """
     import ast, re
     offenders = []
-    ids = ("steltic_CFS_india", "steltic_nonlinear_india", "engineering_rag_india", "grokbot", "nlrha", "pushover")
+    ids = ("steltic_CFS_india", "steltic_openbim_india", "steltic_nonlinear_india", "engineering_rag_india", "grokbot", "nlrha", "pushover")
 
     for p in config.PKG.glob("*.py"):
         tree = ast.parse(p.read_text(encoding="utf-8"))
