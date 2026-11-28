@@ -255,7 +255,8 @@ def test_overlay_build(world):
     assert all(n == "india.html" or n.startswith("solutions_india/") for n, m in names)
     assert not any(".ddm_tmp" in n for n, m in names) and not list(out.glob("public_html/**/.ddm_tmp*"))
     assert all(stat.S_IMODE(m) == (0o755 if n.endswith("/") else 0o644) for n, m in names)
-    assert all(stat.S_IMODE(os.stat(p).st_mode) == 0o644 for p in pub.rglob("*") if p.is_file())
+    if os.name == "posix":  # Windows represents the read-only flag, while the archive always carries Unix modes.
+        assert all(stat.S_IMODE(os.stat(p).st_mode) == 0o644 for p in pub.rglob("*") if p.is_file())
     # the page: patched, the counts it states match the indexes
     assert '[e.blurb, e.flag].filter(Boolean).join(" ")' in (pub / "india.html").read_text()
     assert not any("worked Indian designs" in c or "nonlinear runs" in c for c in r["checks"])
@@ -473,7 +474,7 @@ def test_the_third_wave_count_patches_fit_the_live_page():
 def test_live_site_through_a_url(world):
     url = world["live"].as_uri() + "/"
     lv = LIVE.Live(url=url, log=_quiet)
-    assert lv.get("india.html") == PAGE_HTML.encode()
+    assert lv.get("india.html") == (world["live"] / "india.html").read_bytes()
     assert lv.get("solutions_india/none.html") is None and lv.exists("india.html") and not lv.exists("x.html")
     cfg = dict(world["cfg"], live={"url": url})
     r = cli.build(cfg, log=_quiet)

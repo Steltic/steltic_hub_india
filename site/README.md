@@ -71,3 +71,49 @@ third-wave config only once the build publishes it.
 - `tools/heavy.sh`: the slot runner for analyses on a small box (`HEAVY_LOCKS`, `HEAVY_SLOTS`).
 
 Tests: `tests/test_site_build.py` (fixtures only, no network).
+
+## Republishing the India designs and viewers
+
+The current-design release preserves the website’s published report and viewer addresses. The landing page loads the current HR and CFS models and provides a separate link for each available earlier nonlinear study. The cards distinguish native design checks from the coordination assessment, including an unsuccessful assessment. The historical nonlinear files remain accessible at their existing addresses.
+
+Generate public card data and a route map from the local native jobs, validation records and current indexes. The native jobs archive is a local input. It contains working records that should stay private.
+
+```sh
+python site/build_site.py design-indexes --native native-jobs.zip --validation validation --live-root live-public-root --out cards
+```
+
+Copy the generated `solutions_india/hr/index.json` and `solutions_india/cfs/index.json` into a public staging directory. Use `cards/path-map.json` to place each report, its figures and engineering downloads, the current physical model viewer and its analysis view. For a CFS example with a companion frame, stage its new report and viewer and the redirects for the existing companion addresses. Place shared viewer software and model assets in `solutions_india/openbim/`.
+
+In the staging directory, create `publication.json` with a human-readable revision and a list of the public files. Each row requires the exact case-sensitive, site-relative path and lowercase SHA-256 of its contents. A row may declare dynamically loaded resources using the same site-relative paths. For example, a viewer can declare its GLB and JavaScript dependencies. The builder derives `india.html` from the captured public page. Only the files explicitly included in the publication and the derived landing page enter the upload.
+
+```json
+{
+  "revision": "28 November 2026",
+  "files": [
+    {
+      "path": "solutions_india/hr/Example/viewer_3d.html",
+      "sha256": "40e83c222c0865b8b1e23ac940f8a46f05f4df73a08fc83783e76e538c6761b3",
+      "dependencies": ["solutions_india/openbim/Example.glb"]
+    }
+  ]
+}
+```
+
+Capture the exact live bytes before building the ZIPs. The capture also reads the India page and the three current indexes. An HTTP 404 marks a new path. An access error, a truncated download or an unexpected redirect stops the build. The reader uses four parallel requests by default and accepts `--workers 1` through `--workers 8`. Use `--resume` after an interruption, or to add newly staged paths to a snapshot. The latter reuses locally verified bytes.
+
+```sh
+python site/build_site.py capture-design-baseline --paths stage/publication.json --out before --url https://stelticai.com/
+python site/build_site.py publish-designs --stage stage --snapshot before --out release
+python site/build_site.py verify-design-baseline --manifest release/MANIFEST.json
+```
+
+The build checks the public file list, source hashes, report links, viewer dependencies, live publication routes, rollback coverage and the permissions and hashes inside both finished ZIPs. `MANIFEST.json` records the previous and proposed state, the list of new files, the archive fingerprints, and any findings from the existing public-text scan. If the live baseline has changed, recapture it and build fresh ZIPs before uploading.
+
+Follow the release’s `UPLOAD_INSTRUCTIONS.txt` in cPanel. Extract the upload ZIP in `public_html` with overwrite enabled. The ZIP encodes `0755` for directories and `0644` for files. After uploading, verify the exact response bytes and linked routes, including the previous study links, using the portable manifest.
+
+```sh
+python site/build_site.py verify --manifest release/MANIFEST.json
+python site/tools/live_page_check.py --url https://stelticai.com/india.html --expect 25,15,24 --designs
+```
+
+Keep the rollback ZIP private. To restore the previous publication, extract its saved files over `public_html`. Remove the individual new files named in `NEW_FILES_TO_DELETE_ON_ROLLBACK.txt`, followed by the list itself and any uploaded archive.

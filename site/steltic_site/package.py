@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import stat
 import time
 import zipfile
@@ -73,11 +74,11 @@ def make_zip(root: str, zip_path: str, tops=TOPS) -> dict:
             if is_dir:
                 z.writestr(zi, b"")
             else:
-                with open(full, "rb") as f:
-                    data = f.read()
-                z.writestr(zi, data, compress_type=zipfile.ZIP_DEFLATED, compresslevel=6)
+                zi.file_size = os.path.getsize(full)
+                with open(full, "rb") as f, z.open(zi, "w") as member:
+                    shutil.copyfileobj(f, member, length=1 << 20)
                 n += 1
-                size += len(data)
+                size += zi.file_size
     return {"files": n, "bytes": size, "zip_bytes": os.path.getsize(zip_path)}
 
 

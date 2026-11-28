@@ -1,0 +1,180 @@
+# Reissue current HR and CFS designs while preserving the historical nonlinear archive.
+@@@ FIND
+40 worked Indian designs, including five PEB sheds with web-tapered frames, and 24 nonlinear runs with a verdict table, with reports and 3D models.
+@@@ REPLACE
+Forty current project reports and 3D models cover 36 worked Indian steel briefs. The historical archive includes 24 nonlinear runs on earlier designs.
+@@@ END
+
+@@@ FIND
+40 worked Indian designs and 24 nonlinear runs
+@@@ REPLACE
+40 current project reports</a> and the <a href="#nonlinear">24 historical nonlinear runs
+@@@ END
+
+@@@ FIND
+Pick a building, then drag to orbit, scroll to zoom, and use the module strip to move between the design model and the nonlinear analyses.
+@@@ REPLACE
+Choose a current hot-rolled or cold-formed design. Drag to orbit and scroll to zoom. The publication revision is <span data-india-design-revision>@REVISION@</span>.
+@@@ END
+
+@@@ FIND
+          <span class="vwr-spacer"></span>
+@@@ REPLACE
+          <span class="vwr-spacer"></span>
+          <a id="vwrArchive" class="vwr-act" target="_blank" rel="noopener" hidden style="display:none">Earlier design and nonlinear results</a>
+@@@ END
+
+@@@ FIND
+OpenSees analysis embedded in the session, all members
+             and connections designed, drift and stability checked.
+@@@ REPLACE
+The native reports give the member, connection, drift and stability checks. The published model identifies the remaining coordination and fabrication details.
+@@@ END
+
+@@@ FIND
+Every report gives the steel take-off in kg/m². PEB jobs also give the support reactions per load case
+@@@ REPLACE
+The project cards identify the basis of each available steel take-off. Applicable jobs include support reactions per load case
+@@@ END
+
+@@@ FIND
+25 worked buildings
+@@@ REPLACE
+25 reports from 21 hot-rolled briefs
+@@@ END
+
+@@@ FIND
+The 21 Indian example briefs that ship with Steltic India, most common building types first, plus four sub-units, designed end to end. All are complete except Ex&nbsp;5, a rooftop-solar capacity check that is partial on purpose. Ex&nbsp;9, 10, 12 and 19 are capability demonstrations rather than typical Indian practice; their descriptions say what is usually built instead.
+@@@ REPLACE
+Four additional entries give access to the separately designed units of Jaipur, Chandigarh and Guwahati. Each card shows the native governing member and the building coordination status. In Bengaluru Ex&nbsp;5, the proposed rooftop solar array exceeds the capacity of 160 existing purlins.
+@@@ END
+
+@@@ FIND
+15 worked buildings
+@@@ REPLACE
+15 cold-formed building briefs
+@@@ END
+
+@@@ FIND
+Every CFS example brief that ships with Steltic CFS India, designed end to end and all complete. Each report links to its lateral-system report.
+@@@ REPLACE
+All 15 native calculation packages completed. Fourteen hybrid designs include a separate report for the hot-rolled lateral frame. Hyderabad Ex&nbsp;3 uses an all-cold-formed portal. Each project card gives the status of the physical design checks.
+@@@ END
+
+@@@ FIND
+            <p class="exmeta" id="exMeta_cfs"></p>
+@@@ REPLACE
+            <p class="exmeta" id="exMeta_cfs"></p>
+            <p class="exflag" id="exFlag_cfs"></p>
+@@@ END
+
+@@@ FIND
+<h2>Beyond the code check</h2>
+@@@ REPLACE
+<h2>Historical nonlinear analyses</h2>
+@@@ END
+
+@@@ FIND
+24 nonlinear runs</h3>
+@@@ REPLACE
+24 historical nonlinear runs</h3>
+@@@ END
+
+@@@ FIND
+Every hot-rolled example above, the five PEB sheds included, taken through pushover, NLRHA at DBE and MCE (11 record pairs at each level: 22 analyses, all converged) and the DDM. In the PEB sheds the DDM carries the purlin, girt and fly-brace restraints the design relies on, and warping stiffness for the welded tapered members.
+@@@ REPLACE
+These 24 runs and their design-model tabs belong to the earlier hot-rolled design revision. Use this archive to inspect its pushover, response-history and DDM results. The current reports and models are in the design libraries above.
+@@@ END
+
+@@@ FIND
+id="exSelect_nl" aria-label="Choose a nonlinear example"
+@@@ REPLACE
+id="exSelect_nl" aria-label="Choose an earlier nonlinear analysis"
+@@@ END
+
+@@@ FIND
+>Four analyses &#8599;</a>
+@@@ REPLACE
+>Earlier analyses &#8599;</a>
+@@@ END
+
+@@@ FIND
+>3D viewers &#8599;</a>
+@@@ REPLACE
+>Earlier 3D viewers &#8599;</a>
+@@@ END
+
+@@@ FIND
+    var showInViewer = null;                 // set by the embedded viewer: showInViewer(id)
+
+@@@ REPLACE
+
+@@@ END
+
+@@@ FIND
+        if(showInViewer) showInViewer(ex[i].id);
+
+@@@ REPLACE
+
+@@@ END
+
+@@@ FIND
+ex.length + " nonlinear runs"
+@@@ REPLACE
+ex.length + " historical nonlinear runs"
+@@@ END
+
+@@@ FIND
+        openLink.href = url;
+@@@ REPLACE
+        openLink.href = url;
+        var archive = $("vwrArchive");
+        archive.hidden = !e.archive;
+        archive.style.display = e.archive ? "" : "none";
+        setLink(archive, e.archive);
+@@@ END
+
+@@@ FIND
+      Promise.all([load("nl"), load("hr").catch(function(){ return []; })]).then(function(r){
+        var nl = r[0], hr = r[1], have = {};
+        nl.forEach(function(e){ have[e.id] = 1; });
+        var num = function(id){ var m = /IN_Ex(\d+)/.exec(id || ""); return m ? +m[1] : 999; };
+        // the nonlinear viewer bundles, plus any hot-rolled building without a nonlinear run (design model only),
+        // in example-number order
+        var ex = nl.map(function(e){ return {id: e.id, title: e.title, url: BASE + "nl/" + e.viewer}; })
+          .concat(hr.filter(function(e){ return !have[e.id] && e.viewer; }).map(function(e){
+            return {id: e.id, title: e.title + " (design model)", url: BASE + "hr/" + e.viewer}; }));
+        ex.forEach(function(e, i){ e.k = i; });
+        ex.sort(function(a, b){ return num(a.id) - num(b.id) || a.k - b.k; });
+        list = ex;
+        pick.innerHTML = ex.map(function(e, i){ return '<option value="' + i + '">' + e.title + '</option>'; }).join("");
+        var d = ex.findIndex(function(e){ return e.id === DEFAULT; }); if(d < 0) d = 0;
+        pick.value = String(d); show(d);
+        pick.addEventListener("change", function(){ show(parseInt(pick.value, 10)); });
+        showInViewer = function(id){
+          var k = list.findIndex(function(e){ return e.id === id; });
+          if(k >= 0){ pick.value = String(k); start(); show(k); }
+        };
+
+@@@ REPLACE
+      Promise.all([load("hr"), load("cfs"), load("nl").catch(function(){ return []; })]).then(function(r){
+        var archived = Object.create(null);
+        r[2].forEach(function(e){ archived[e.id] = BASE + "nl/" + e.viewer; });
+        pick.replaceChildren();
+        ["hr","cfs"].forEach(function(f, j){
+          var group = document.createElement("optgroup");
+          group.label = f === "hr" ? "Hot-rolled designs" : "Cold-formed designs";
+          r[j].forEach(function(e){
+            var i = list.length;
+            list.push({id:e.id, title:e.title, url:BASE + f + "/" + e.viewer,
+                       archive:f === "hr" ? archived[e.id] : null});
+            group.appendChild(new Option(e.title, String(i)));
+          });
+          pick.appendChild(group);
+        });
+        var d = list.findIndex(function(e){ return e.id === DEFAULT; });
+        if(d < 0) d = 0;
+        pick.value = String(d); show(d);
+        pick.addEventListener("change", function(){ show(parseInt(pick.value, 10)); });
+
+@@@ END
