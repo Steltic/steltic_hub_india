@@ -19,8 +19,8 @@ corpus as a zip. This script puts that zip in place of the workspace corpus:
 4. The workspace code is never replaced: scripts/*.py from the zip are NOT applied (the hub's own
    copies stay; the zip's are kept in the backup folder under zip_scripts_not_applied/ for review).
    The zip's scripts/*.json (quality.json, bis_manual_sections.json, is811_manual.json,
-   is808_fixes.json ...) ARE applied: they are the corpus data the scripts read. PDFs in the zip
-   are ignored.
+   is808_fixes.json ...) ARE applied. A source-native document may include its cited local
+   original under its own original/ folder. Other PDFs in the zip are ignored.
 5. With --rebuild: scripts/build_index.py --no-repair (the fixed corpus's indexes are kept as they came),
    then scripts/validate.py --corpus. Then the grounding server is started again.
 
@@ -35,6 +35,7 @@ import os
 import shutil
 import subprocess
 import sys
+import tempfile
 import time
 import urllib.request
 import zipfile
@@ -47,6 +48,16 @@ MAX_UNCOMPRESSED = 20 * 1024 ** 3                  # 20 GB: a real corpus is wel
 
 def log(msg: str) -> None:
     print(f"[import] {msg}", flush=True)
+
+
+def file_path(path: Path) -> Path:
+    """Stage long corpus filenames on Windows even when legacy path limits are enabled."""
+    value = str(path.resolve())
+    if os.name != "nt" or value.startswith("\\\\?\\"):
+        return Path(value)
+    if value.startswith("\\\\"):
+        return Path("\\\\?\\UNC\\" + value[2:])
+    return Path("\\\\?\\" + value)
 
 
 def corpus_prefix(names: list[str]) -> str:
@@ -85,6 +96,24 @@ def plan(zf: zipfile.ZipFile) -> tuple[str, list[zipfile.ZipInfo], list[str], li
     if total > MAX_UNCOMPRESSED:
         raise SystemExit(f"the zip unpacks to {total / 1024 ** 3:.1f} GB -- refused (limit {MAX_UNCOMPRESSED // 1024 ** 3} GB)")
     prefix = corpus_prefix([i.filename for i in infos])
+    originals = set()
+    for i in infos:
+        name = i.filename.replace("\\", "/")
+        if not name.startswith(prefix):
+            continue
+        parts = PurePosixPath(name[len(prefix):]).parts
+        if len(parts) != 5 or parts[:2] != ("documents", "standards") or parts[3:] != ("indexes", "documents.json"):
+            continue
+        try:
+            record = json.loads(zf.read(i))
+            if isinstance(record, list):
+                record = record[0]
+            source = PurePosixPath(record.get("source_pdf") or "")
+            if (record.get("index_source") == "pdf_layout" and record.get("id") == parts[2]
+                    and source.parts[:-1] == (*parts[:3], "original") and source.suffix.lower() == ".pdf"):
+                originals.add(source.as_posix())
+        except (ValueError, IndexError, AttributeError, TypeError):
+            continue
     take, ignored = [], []
     stems = set()
     for i in infos:
@@ -95,7 +124,7 @@ def plan(zf: zipfile.ZipFile) -> tuple[str, list[zipfile.ZipInfo], list[str], li
             continue
         rel = n[len(prefix):]
         top = rel.split("/", 1)[0]
-        if rel.lower().endswith(".pdf"):
+        if rel.lower().endswith(".pdf") and rel not in originals:
             ignored.append(n)
         elif top in DATA_DIRS or rel in DATA_FILES or (top == "scripts" and "/" in rel):
             take.append(i)
@@ -195,9 +224,9 @@ def main(argv: list[str] | None = None) -> int:
             if a.dry_run:
                 log("dry run: nothing changed")
                 return 0
-            stage = root.parent / f".{root.name}_import_{time.strftime('%Y%m%d-%H%M%S')}"
-            shutil.rmtree(stage, ignore_errors=True)
-            stage.mkdir(parents=True)
+            parent = file_path(root.parent)
+            parent.mkdir(parents=True, exist_ok=True)
+            stage = Path(tempfile.mkdtemp(prefix=".qfm-", dir=parent))
             for i in take:
                 rel = i.filename.replace("\\", "/")[len(prefix):]
                 out = stage / rel
@@ -211,12 +240,12 @@ def main(argv: list[str] | None = None) -> int:
         log(str(e))
         return 2
 
-    backup = (a.backup_dir or (root.parent / f"{root.name}_backups")) / time.strftime("%Y%m%d-%H%M%S")
+    backup = file_path((a.backup_dir or (root.parent / f"{root.name}_backups")) / time.strftime("%Y%m%d-%H%M%S"))
     stopped = hub_call(a.hub_url, a.module, "stop")
     if stopped:
         log("grounding server stopped")
     try:
-        applied = swap(root, stage, backup)
+        applied = swap(file_path(root), stage, backup)
     except SystemExit as e:
         log(str(e))
         shutil.rmtree(stage, ignore_errors=True)

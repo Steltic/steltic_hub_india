@@ -803,7 +803,9 @@ def _bridge():
 def test_bridge_maps_the_agents_collections_onto_the_corpus():
     """The collection names steltic_india's india_collections.py sends -> the corpus stems of the README table."""
     b = _bridge()
-    assert b.map_collection("engineering_standards_IS800") == ("spec", "IS_800_2007")
+    assert b.map_collection("engineering_standards_IS800") == ("spec", "IS_800_2026")
+    assert b.map_collection("engineering_standards_IS800_2007") == ("spec", "IS_800_2007")
+    assert b.map_collection("IS 800:2026") == ("spec", "IS_800_2026")
     assert b.map_collection("engineering_standards_IS1893") == ("spec", "IS_1893_Part_1_2016")
     assert b.map_collection("engineering_standards_IS875_P3") == ("spec", "IS_875_Part_3_2015")
     assert b.map_collection("engineering_standards_is875_p2") == ("spec", "IS_875_Part_2_1987")
@@ -846,7 +848,7 @@ def test_bridge_answers_empty_not_error_for_unknown_and_unconverted(tmp_path):
     out = br.query({"query": "F2", "collection": "engineering_standards_A360", "clause": "F2"})
     assert out["results"] == [] and "unknown collection" in out["note"] and "IS800" in out["note"]   # a US collection is not an IS one
     out = br.query({"query": "7.1.2", "collection": "engineering_standards_IS800", "clause": "7.1.2"})
-    assert out["results"] == [] and "IS_800_2007" in out["note"] and "not in the corpus" in out["note"]  # known stem, not converted here
+    assert out["results"] == [] and "IS_800_2026" in out["note"] and "not in the corpus" in out["note"]  # known stem, not converted here
     out = br.query({"query": "eigen", "collection": "opensees_documentation"})
     assert out["results"] == [] and "not part of the India corpus" in out["note"]
     (root / "search").mkdir(); (root / "search" / "spec_fts.sqlite").write_bytes(b"")

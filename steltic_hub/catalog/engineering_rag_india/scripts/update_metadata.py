@@ -21,11 +21,12 @@ from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from bis_text import pdf_layout_pages  # noqa: E402
+from is800_editions import COLLECTIONS as IS800_COLLECTIONS
 
 TITLE_RE = re.compile(r"\b[I1l]S\s*:?\s*(\d{3,5})\s*(?:\(\s*Part\s*(\d+)\s*\))?\s*[:\-–]\s*((?:19|20)\d{2})\b", re.I)
 
 COLLECTION = {
-    "IS_800_2007": "engineering_standards_IS800",
+    **IS800_COLLECTIONS,
     "IS_808_2021": "engineering_standards_IS808",
     "IS_816_1969": "engineering_standards_IS816",
     "IS_9595_1996": "engineering_standards_IS9595",
@@ -117,7 +118,10 @@ def update_docs(root: Path) -> list[dict[str, Any]]:
         docs = json.loads(p.read_text(encoding="utf-8"))
         rec = docs[0] if isinstance(docs, list) else docs
         pdf = locate_source_pdf(rec, stem)
-        ed = edition_from_title(pdf, stem) if pdf else None
+        if rec.get("index_source") == "pdf_layout":
+            ed = rec.get("edition_title_page") or rec.get("edition")
+        else:
+            ed = edition_from_title(pdf, stem) if pdf else None
         ov = OVERRIDES.get(stem, {})
         rec["edition_title_page"] = ed
         rec["edition"] = ov.get("edition") or ed or rec.get("edition")

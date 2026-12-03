@@ -140,8 +140,12 @@
               "label": "Any document"
             },
             {
+              "value": "IS_800_2026",
+              "label": "IS 800:2026"
+            },
+            {
               "value": "IS_800_2007",
-              "label": "IS 800:2007"
+              "label": "IS 800:2007 (legacy)"
             },
             {
               "value": "IS_875_Part_1_2026",
@@ -275,12 +279,16 @@
           "type": "select",
           "label": "Canonical stem",
           "arg": "--stem",
-          "default": "IS_800_2007",
+          "default": "IS_800_2026",
           "help": "Must match exactly: the retrieval ids and the collection map (engineering_standards_IS*) are keyed on these stems.",
           "options": [
             {
+              "value": "IS_800_2026",
+              "label": "IS 800:2026"
+            },
+            {
               "value": "IS_800_2007",
-              "label": "IS 800:2007"
+              "label": "IS 800:2007 (legacy)"
             },
             {
               "value": "IS_875_Part_1_2026",
@@ -413,12 +421,16 @@
           "id": "stem",
           "type": "select",
           "label": "Converted document",
-          "default": "IS_800_2007",
+          "default": "IS_800_2026",
           "help": "The converted document's folder under documents/standards (the Corpus tab lists them).",
           "options": [
             {
+              "value": "IS_800_2026",
+              "label": "IS 800:2026"
+            },
+            {
               "value": "IS_800_2007",
-              "label": "IS 800:2007"
+              "label": "IS 800:2007 (legacy)"
             },
             {
               "value": "IS_875_Part_1_2026",
@@ -577,7 +589,7 @@
       "id": "import",
       "title": "Import fixed corpus",
       "kind": "form",
-      "blurb": "Step 3 of the workflow: put the fixed corpus zip returned by the corpus-fix step (CORPUS_FIX_LLM_INSTRUCTIONS.md) in place of this PC's corpus. The zip is checked first (documents/standards/<STEM>/ at the top or under one folder; unsafe paths refused), the grounding server is stopped, the current documents/, indexes/, search/, cache/ and scripts/*.json go to <data>/grokbot_backups/<time>/ (move them back to undo), and the zip's are moved in. The hub's code is never replaced: scripts/*.py in the zip are kept aside in the backup for review, scripts/*.json (quality.json and the other corpus data) are applied, PDFs are ignored. Then Rebuild index (no repair) and Validate corpus run, and the server starts again.",
+      "blurb": "Step 3 of the workflow: put the fixed corpus zip returned by the corpus-fix step (CORPUS_FIX_LLM_INSTRUCTIONS.md) in place of this PC's corpus. The zip is checked first (documents/standards/<STEM>/ at the top or under one folder; unsafe paths refused), the grounding server is stopped, the current documents/, indexes/, search/, cache/ and scripts/*.json go to <data>/grokbot_backups/<time>/ (move them back to undo), and the zip's are moved in. The hub's code is never replaced: scripts/*.py in the zip are kept aside in the backup for review, scripts/*.json (quality.json and the other corpus data) are applied, each source-native document can carry its cited original PDF for local reference. Then Rebuild index (no repair) and Validate corpus run, and the server starts again.",
       "run": {
         "kind": "cli",
         "cwd": "{data_dir}/grokbot",

@@ -25,6 +25,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+from is800_editions import COLLECTIONS as IS800_COLLECTIONS
 from corpus_fixes import (  # noqa: E402
     amendment_sections,
     annex_sections,
@@ -52,6 +53,7 @@ from pipeline_fixes import (  # noqa: E402
 )
 
 SPEC_STEMS = [
+    "IS_800_2026",
     "IS_800_2007",
     "IS_875_Part_1_2026",
     "IS_875_Part_2_1987",
@@ -165,7 +167,7 @@ SEED_GROUPS += [list(g) for g in __import__("bis_text").CITY_GROUPS]
 US_TERMS_NOT_IN_IS = {
     "note": "US term — not defined in IS 1893/IS 800. Use the IS concept named in 'is_equivalent' (if any).",
     "terms": {
-        "Ω0": "IS 18168:2023 cl. 5.5 overstrength factor Ω; IS 800 12.2.3",
+        "Ω0": "IS 18168:2023 cl. 5.5 overstrength factor Ω",
         "Omega0": "IS 18168:2023 cl. 5.5 Ω",
         "omega_0": "IS 18168:2023 cl. 5.5 Ω",
         "Om0": "IS 18168:2023 cl. 5.5 Ω",
@@ -196,7 +198,7 @@ US_TERMS_NOT_IN_IS = {
         "Steel02": "none (OpenSees material, not a code term)",
         "forceBeamColumn": "none (OpenSees element, not a code term)",
         "ASCE 7": "none — US standard",
-        "AISC 341": "none — US standard; see IS 18168 / IS 800 Section 12",
+        "AISC 341": "none — US standard; see IS 18168 for seismic steel design",
         "AISC 360": "none — US standard; see IS 800",
         "AISI S100": "none — US standard; see IS 801",
     },
@@ -397,6 +399,8 @@ def build(root: Path, repair: bool = True) -> dict[str, Any]:
                 # the indexes it came with): skip it and say where the PDF is looked for.
                 d0 = load_json(ddir / "indexes" / "documents.json")
                 d0 = (d0[0] if isinstance(d0, list) and d0 else d0) or {}
+                if d0.get("index_source") == "pdf_layout":
+                    continue   # the source-native heading positions and clause slices are already indexed
                 if locate_source_pdf(d0, stem) is None:
                     print(f"repair skipped for {stem}: source PDF not found (recorded path, $INDIA_PDF_DIRS or "
                           f"<corpus>/pdfs/{stem}.pdf); its indexes are used as they are", file=sys.stderr)
@@ -419,6 +423,7 @@ def build(root: Path, repair: bool = True) -> dict[str, Any]:
     equations: list[dict[str, Any]] = []
     tables: list[dict[str, Any]] = []
     spec_pages: dict[str, dict[int, dict[str, Any]]] = {}
+    native_stems = set()
     collisions: list[str] = []
 
     # ----- specs -----
@@ -437,6 +442,10 @@ def build(root: Path, repair: bool = True) -> dict[str, Any]:
         eqs = load_json(idx / "equations.json")
         tbls = load_json(idx / "tables.json")
         doc0 = docs[0] if isinstance(docs, list) else docs
+        if stem in IS800_COLLECTIONS:
+            doc0["collection_name"] = IS800_COLLECTIONS[stem]
+        if doc0.get("index_source") == "pdf_layout":
+            native_stems.add(stem)
         edition = doc0.get("edition")
         search_md = find_search_md(root, stem, doc0)
         pages_dir = ddir / "markdown" / "pages_search"
@@ -466,7 +475,7 @@ def build(root: Path, repair: bool = True) -> dict[str, Any]:
         tbls = refresh_structured_rows(root, stem, tbls)
         if stem == "IS_875_Part_1_2026":
             tbls = [t for t in tbls if not t.get("row_of_table")] + table1_records(root, stem)
-        if search_md:
+        if search_md and stem not in native_stems:
             have = {str(x.get("section_id")) for x in secs}
             extra_secs = annex_sections(stem, spec_pages[stem], edition)
             if "_Amd" in stem:
@@ -652,7 +661,7 @@ def build(root: Path, repair: bool = True) -> dict[str, Any]:
     std_root = root / "documents" / "standards"
     for stem in SPEC_STEMS:
         idx = std_root / stem / "indexes"
-        if not idx.is_dir():
+        if not idx.is_dir() or stem in native_stems:
             continue
         spec_eq = [e for e in equations if e.get("doc") == stem and e.get("collection") == "specification"]
         spec_tbl = [tb for tb in tables if tb.get("doc") == stem and tb.get("collection") == "specification"]
@@ -676,7 +685,7 @@ def build(root: Path, repair: bool = True) -> dict[str, Any]:
                 "trigger": ["response reduction factor", "R factor", "R value", "R for", "Table 9", "Table 23"],
                 "prefer": {"doc": "IS_1893_Part_1_2016", "table_id": "9", "section_id": "7.2.6"},
                 "flag": {"doc": "IS_800_2007", "table_id": "23",
-                         "note": "IS 800 Table 23 R values differ from IS 1893 (Part 1):2016 Table 9; "
+                         "note": "IS 800:2007 Table 23 R values differ from IS 1893 (Part 1):2016 Table 9; "
                                  "superseded_by: IS 1893:2016 Table 9 (verify precedence)"},
             }
         ],
@@ -822,15 +831,17 @@ def build(root: Path, repair: bool = True) -> dict[str, Any]:
             )
         return layout_cache[doc]
 
-    slice_src = {"served": 0, "pdf_layout": 0, "page": 0, "annex": 0, "prior_build": 0}
+    slice_src = {"served": 0, "pdf_layout": 0, "page": 0, "annex": 0, "prior_build": 0, "clause_text": 0}
     for key, rows in by_key.items():
         s = pick_body_occurrence(rows)
         doc, part, sid = key
         pages = spec_pages.get(doc) or {}
         pdf = s.get("pdf_page")
         printed = s.get("printed_label")
-        body = ""
-        if pdf:
+        body = s.get("clause_text") or ""
+        if body:
+            slice_src["clause_text"] += 1
+        elif pdf:
             order = doc_order.get(doc) or []
             try:
                 i0 = order.index(sid)

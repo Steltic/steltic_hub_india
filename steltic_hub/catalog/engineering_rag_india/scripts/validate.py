@@ -37,6 +37,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 # REQUIRED probes (only for stems present in the corpus)
 # ---------------------------------------------------------------------------------------------
 MUST_SECTIONS = {
+    "IS_800_2026": ["15.2.2", "18.3.2", "18.3.3", "18.3.4", "18.3.5", "18.7.3.3", "Annex G"],
     "IS_1893_Part_1_2016": ["6.4.2", "7.2.1", "7.2.6", "7.3.6", "7.6.2", "7.6.2.1", "7.7.1", "7.7.3", "7.8.2",
                             "7.11.1.1"],
     "IS_800_2007": ["5.3.3", "7.1.2.1", "8.2.2", "12.2.3", "12.7.2.1", "12.8.3.1", "12.11.3.2", "D-1", "D-2",
@@ -50,6 +51,7 @@ MUST_SECTIONS = {
     "IS_18168_2023": ["1", "5.5", "11.3", "12.3.3.1"],
 }
 MUST_TABLES = {
+    "IS_800_2026": ["2", "10", "13", "14"],
     "IS_1893_Part_1_2016": ["3", "7", "8", "9", "10"],
     "IS_800_2007": ["4", "5", "6", "10"],
     "IS_875_Part_3_2015": ["1", "2", "4", "5", "6"],
@@ -64,7 +66,7 @@ MUST_PHRASE = {
     ("IS_800_2007", "Annex D"): ["EFFECTIVE LENGTH"],
     ("IS_811_1987_Amd1_2011", "8.5"): ["IS 1852"],
 }
-EDITIONS = (("IS_800_2007", "2007"), ("IS_2062_Part_1_2025", "2025"), ("IS_811_1987_Amd1_2011", "2011"),
+EDITIONS = (("IS_800_2026", "2026"), ("IS_800_2007", "2007"), ("IS_2062_Part_1_2025", "2025"), ("IS_811_1987_Amd1_2011", "2011"),
             ("IS_1893_Part_1_2016", "2016+A1+A2"), ("IS_875_Part_4_1987", "2021"), ("IS_18168_2023", "2023"))
 
 # ---------------------------------------------------------------------------------------------
@@ -174,9 +176,12 @@ def corpus_probes(root: Path, strict: bool = False) -> tuple[list[dict[str, Any]
     per_doc("IS_1893_Part_1_2016", 'fts "Noida zone" -> not_tabulated miss', noida)
 
     def rrf():
-        top = (q("fts", "response reduction factor").get("hits") or [{}])[0]
-        return top.get("doc") == "IS_1893_Part_1_2016", f"top={top.get('doc')} p{top.get('pdf_page')}"
-    per_doc("IS_1893_Part_1_2016", 'fts "response reduction factor" -> IS 1893 first', rrf)
+        hits = q("fts", "response reduction factor").get("hits") or []
+        sources = [h.get("doc") for h in hits]
+        if "IS_800_2026" in have:
+            return (sources[:1] == ["IS_800_2026"] and "IS_1893_Part_1_2016" in sources), str(sources)
+        return sources[:1] == ["IS_1893_Part_1_2016"], str(sources)
+    per_doc("IS_1893_Part_1_2016", 'fts "response reduction factor" -> indexed R provisions', rrf)
 
     def p4():
         top = (q("fts", "characteristic ground snow load", "IS_875_Part_4_2021").get("hits") or [{}])[0]

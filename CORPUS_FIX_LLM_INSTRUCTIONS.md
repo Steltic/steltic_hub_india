@@ -104,7 +104,8 @@ The stems are fixed. The engines, the hub's server and every index key on them. 
 
 | stem | edition field (exact) | collection (engines) | family | notes |
 |---|---|---|---|---|
-| `IS_800_2007` | `2007` | `engineering_standards_IS800` | hr | General construction in steel |
+| `IS_800_2026` | `2026` | `engineering_standards_IS800` | hr | General construction in steel, fourth revision |
+| `IS_800_2007` | `2007` | `engineering_standards_IS800_2007` | hr | General construction in steel, legacy edition |
 | `IS_801_1975` | `1975` | `engineering_standards_IS801` | cfs | Cold-formed; scanned print; Amd 1, reaffirmed 2010 |
 | `IS_808_2021` | `2021` | `engineering_standards_IS808` | hr | Hot-rolled section properties |
 | `IS_811_1987` | `1987` | `engineering_standards_IS811` | cfs | Cold-formed section properties; scanned |

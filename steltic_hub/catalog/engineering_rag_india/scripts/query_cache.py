@@ -22,7 +22,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from retrieval import DOC_ALIASES, TYPE_MAP, find_root  # noqa: E402
+from retrieval import TYPE_MAP, find_root, resolve_doc  # noqa: E402
 
 WS_RE = re.compile(r"\s+")
 EXACT_TYPES = frozenset({"exact_section", "exact_equation", "exact_table", "id"})
@@ -48,7 +48,7 @@ def normalize_doc(doc: Optional[str]) -> str:
     raw = (doc or "").strip()
     if not raw:
         return ""
-    return DOC_ALIASES.get(raw.lower(), raw)
+    return resolve_doc(raw) or ""
 
 
 def normalize_type(type_: Optional[str]) -> str:
@@ -107,6 +107,7 @@ FINGERPRINT_GLOBS = (
     "documents/standards/*/markdown/pages_search/*.md",
     "documents/standards/*/structured/sections.csv",
     "scripts/retrieval.py",
+    "scripts/is800_editions.py",
     "scripts/bis_text.py",
     "scripts/aliases.json",
     "indexes/us_terms_not_in_IS.json",

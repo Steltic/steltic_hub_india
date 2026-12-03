@@ -1,7 +1,7 @@
 """The standards queue: a folder of licensed BIS specification PDFs -> one Convert run each, in turn.
 
 Converting a specification through the IS corpus module takes hours (Docling at full accuracy, OCR on
-the scanned BIS prints), and the India corpus has seventeen canonical documents. The hub ships no
+the scanned BIS prints). The hub ships no
 standard text: the corpus starts empty and this queue is its first pass, from PDFs the user licensed:
 one `convert` step per PDF that is not converted yet, each with its canonical stem, then `index` once,
 then `validate` once. The corpus-fix step (CORPUS_FIX_LLM_INSTRUCTIONS.md) and the IS corpus module's
@@ -18,7 +18,8 @@ import pathlib, re
 
 # (regex over the lower-cased file name, canonical stem, label)
 STEMS = [
-    (r"is[\s_\-]*800\b|is800|general construction in steel", "IS_800_2007", "IS 800:2007"),
+    (r"(?=.*(?<!\d)2026(?!\d))(?=.*(?:\bis[\s_-]*800(?!\d)|^800(?!\d)|general construction in steel))", "IS_800_2026", "IS 800:2026"),
+    (r"(?=.*(?<!\d)2007(?!\d))(?=.*(?:\bis[\s_-]*800(?!\d)|^800(?!\d)|general construction in steel))", "IS_800_2007", "IS 800:2007"),
     (r"is[\s_\-]*875[\s_\-]*(part[\s_\-]*)?1(?!\d)|is875[\s_\-]*p?1(?!\d)|dead loads", "IS_875_Part_1_2026", "IS 875 (Part 1) dead loads"),
     (r"is[\s_\-]*875[\s_\-]*(part[\s_\-]*)?2(?!\d)|is875[\s_\-]*p?2(?!\d)|imposed loads", "IS_875_Part_2_1987", "IS 875 (Part 2):1987 imposed loads"),
     (r"is[\s_\-]*875[\s_\-]*(part[\s_\-]*)?3(?!\d)|is875[\s_\-]*p?3(?!\d)|wind loads", "IS_875_Part_3_2015", "IS 875 (Part 3):2015 wind loads"),

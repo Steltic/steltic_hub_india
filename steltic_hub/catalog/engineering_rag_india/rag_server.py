@@ -15,7 +15,7 @@ question is answered "not in the corpus" (an empty `results` list with a note) u
 Collections the agents ask for (the names in steltic_india's `india_collections.py`) are mapped onto
 the canonical corpus document stems:
 
-    engineering_standards_IS800             -> IS_800_2007
+    engineering_standards_IS800             -> IS_800_2026 (dated stems pin the requested edition)
     engineering_standards_IS801 / IS811     -> IS_801_1975 / IS_811_1987
     engineering_standards_IS808 / IS1161    -> IS_808_2021 / IS_1161_2014
     engineering_standards_IS875_P1 .. P5    -> IS_875_Part_1_2026 .. IS_875_Part_5_1987
@@ -49,11 +49,14 @@ from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from urllib.parse import urlparse
 
+# This adapter can run before the workspace has been populated or indexed.
+sys.path.append(str(Path(__file__).resolve().parent / "scripts"))
+from is800_editions import scope as is800_scope
+
 # ---------------------------------------------------------------- collection mapping
 # engineering_standards_<KEY> -> corpus stem. Mirrors STEM_TO_COLLECTION in steltic_india's
 # india_collections.py and the canonical stems of the Convert tab.
 SPEC = {
-    "IS800": "IS_800_2007", "IS_800": "IS_800_2007",
     "IS801": "IS_801_1975", "IS_801": "IS_801_1975",
     "IS811": "IS_811_1987", "IS_811": "IS_811_1987", "IS811_AMD1": "IS_811_1987_Amd1_2011",
     "IS808": "IS_808_2021", "IS_808": "IS_808_2021",
@@ -97,6 +100,9 @@ PREFIXES = ("engineering_standards_", "engineering_standard_")
 def map_collection(name: str):
     """-> ("spec", doc_stem) | ("phase2", group, source_collection | None) | None"""
     n = (name or "").strip()
+    edition, _, _ = is800_scope("", n)
+    if edition:
+        return ("spec", edition)
     if not n or n.lower() in ("specification", "spec", "standards"):
         return ("spec", None)
     if n in PHASE2:
@@ -135,7 +141,13 @@ def _clean(text: str) -> str:
 def shape_hit(h: dict) -> dict:
     """One corpus hit -> the shape the agents render (text + a few meta keys)."""
     doc = h.get("doc") or h.get("source_collection") or h.get("collection") or ""
-    sid = h.get("section_id") or h.get("eq_id") or h.get("table_id") or ""
+    sid = h.get("section_id") or ""
+    if h.get("table_id"):
+        sid = str(h["table_id"])
+        if sid[:1].isdigit():
+            sid = "Table " + sid
+    elif h.get("eq_id"):
+        sid = h["eq_id"]
     title = h.get("title") or ""
     part = h.get("part") or ""
     head = " ".join(x for x in (doc, sid, f"({part})" if part and part != "n/a" else "") if x)
@@ -154,6 +166,15 @@ def shape_hit(h: dict) -> dict:
         "section": sid,
         "title": title,
         "page": h.get("printed_label") or h.get("pdf_page"),
+        "edition": h.get("edition"),
+        "pdf_page": h.get("pdf_page"),
+        "printed_page": h.get("printed_label"),
+        "pdf_page_end": h.get("pdf_page_end"),
+        "source_pdf": h.get("source_pdf"),
+        "image": h.get("image"),
+        "images": h.get("images") or [],
+        "value_check": h.get("value_check"),
+        "layout_only": bool(h.get("layout_only")),
         "id": h.get("id"),
         "part": part,
         "authoritative": bool(h.get("authoritative")),
@@ -249,7 +270,7 @@ class Bridge:
                 self._stamp = stamp
                 if old is not None:
                     try:
-                        old.close()          # the replaced corpus still holds the old FTS files open
+                        old.close_fts()
                     except Exception:
                         pass
             return self._corpus
@@ -299,6 +320,9 @@ class Bridge:
     def query(self, body: dict) -> dict:
         q = str(body.get("query") or "").strip()
         collection = str(body.get("collection") or body.get("doc") or "")
+        edition, q, conflict = is800_scope(q, collection, body.get("stem"), body.get("doc"))
+        if conflict:
+            return {"results": [], "collection": collection, "count": 0, "matched": "", "note": conflict}
         clause = str(body.get("clause") or "").strip()
         chapter = str(body.get("chapter") or "").strip()
         # the retrieval policy's fields (QUERYING_IS_CORPUS.md in the HR / CFS / nonlinear repositories): an exact type with the id
@@ -319,7 +343,7 @@ class Bridge:
         note = ""
         matched = ""
         hits: list[dict] = []
-        target = map_collection(collection)
+        target = ("spec", edition) if edition else map_collection(collection)
         if target is None and collection:
             # steltic_india sends the stem beside the collection name ("stem" / "doc"); a document the
             # user converted under a stem the fixed table does not know is still in the corpus, and
@@ -390,10 +414,12 @@ class Bridge:
             for kind in kinds:
                 r = c.search(kind, clause, doc=doc, want_commentary=want_commentary,
                              neighbors=1 if neighbors is None else neighbors, limit=top_k)
-                if r.get("found") and r.get("hits"):
+                if r.get("found") and r.get("hits") and r.get("type") == kind:
                     hits = r["hits"]
                     matched = kind
                     break
+            if not hits and qtype.startswith("exact_"):
+                return [], f"{clause} has no indexed {qtype.removeprefix('exact_')} in {doc or 'the corpus'}", ""
         if not hits and q:
             first = "keyword" if qtype == "keyword" else ("fts" if qtype == "fts" else "auto")
             r = c.search(first, q, doc=doc, want_commentary=want_commentary,

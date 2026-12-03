@@ -2,7 +2,7 @@
   "schema": 1,
   "id": "steltic_india",
   "name": "HR Steel (IS 800)",
-  "blurb": "IS 800:2007 hot-rolled steel design agent for India — loads to IS 875 (Parts 1–5), seismic to IS 1893 (Part 1):2016 + Amd 1/2, ductile detailing to IS 800 Section 12 and IS 18168:2023, IS 808 / IS 1161 sections, IS 2062 steel. Brief in, OpenSees model + calc package + report + 3D viewer out.",
+  "blurb": "IS 800 hot-rolled steel design agent for India — loads to IS 875 (Parts 1–5), seismic to IS 1893 (Part 1):2016 + Amd 1/2, seismic steel detailing to IS 800 and IS 18168:2023, IS 808 / IS 1161 sections, IS 2062 steel. Brief in, OpenSees model + calc package + report + 3D viewer out.",
   "accent": "#ff9933",
   "order": 10,
   "homepage": "https://github.com/Steltic/steltic_india",
