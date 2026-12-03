@@ -18,10 +18,11 @@ import sqlite3
 import threading
 import unicodedata
 from difflib import get_close_matches
-from functools import lru_cache
+from functools import cached_property, lru_cache
 from pathlib import Path
 from typing import Any, Optional
 
+from is800_editions import CURRENT as IS800_CURRENT, LEGACY as IS800_LEGACY, scope as is800_scope
 from pipeline_fixes import (
     adjacent_null_table_pages,
     earliest_next_heading,
@@ -61,9 +62,11 @@ SPEC_PAGE_ID_RE = re.compile(
 )
 
 DOC_ALIASES = {
-    "is_800": "IS_800_2007",
-    "is 800": "IS_800_2007",
-    "is800": "IS_800_2007",
+    "is_800": IS800_CURRENT,
+    "is 800": IS800_CURRENT,
+    "is800": IS800_CURRENT,
+    "is_800_2026": IS800_CURRENT,
+    "is 800:2026": IS800_CURRENT,
     "is_800_2007": "IS_800_2007",
     "is 800:2007": "IS_800_2007",
     "is_875_1": "IS_875_Part_1_2026",
@@ -104,7 +107,7 @@ DOC_ALIASES = {
     "is18168": "IS_18168_2023",
     "is 18168:2023": "IS_18168_2023",
     # hosted collection names (engineering_standards_IS*) -> stems
-    "engineering_standards_is800": "IS_800_2007",
+    "engineering_standards_is800": IS800_CURRENT,
     "engineering_standards_is808": "IS_808_2021",
     "engineering_standards_is816": "IS_816_1969",
     "engineering_standards_is9595": "IS_9595_1996",
@@ -193,10 +196,15 @@ def strip_comments(text: str) -> str:
     return HTML_COMMENT_RE.sub("", text or "")
 
 
+@lru_cache(maxsize=256)
 def resolve_doc(token: Optional[str]) -> Optional[str]:
     if not token:
         return None
     raw = token.strip()
+    # Includes dated aliases and unknown editions, which must report a missing document.
+    stem, _, _ = is800_scope("", raw)
+    if stem:
+        return stem
     if raw in (
         "IS_800_2007",
         "IS_875_Part_1_2026",
@@ -446,6 +454,15 @@ class Corpus:
             self._tl.p2_fts = con
         return con
 
+    def close_fts(self) -> None:
+        """Release this worker's SQLite readers so Windows can replace the index between queries."""
+        for name in ("spec_fts", "p2_fts"):
+            con = getattr(self._tl, name, None)
+            if isinstance(con, sqlite3.Connection):
+                con.close()
+            if con is not None:
+                delattr(self._tl, name)
+
     def warm(self) -> "Corpus":
         """Load every shared index once (before worker threads start using this instance)."""
         _ = (self.documents, self.sections, self.equations, self.tables, self.aliases, self.alias_map,
@@ -561,6 +578,8 @@ class Corpus:
         pdf = rec.get("pdf_page")
         if not doc or not pdf:
             return "", []
+        if rec.get("clause_text"):
+            return rec["clause_text"], self._neighbor_sections(rec, neighbors) if neighbors else []
         pages = self.pages_for_doc(doc)
         start = int(pdf)
         sid = rec.get("section_id") or ""
@@ -661,7 +680,7 @@ class Corpus:
             return []
         out = []
         for s in pool[max(0, idx - n) : idx] + pool[idx + 1 : idx + 1 + n]:
-            body = self.page_text(s["doc"], s.get("pdf_page"))
+            body = s.get("clause_text") or self.page_text(s["doc"], s.get("pdf_page"))
             out.append(
                 {
                     "section_id": s.get("section_id"),
@@ -700,6 +719,17 @@ class Corpus:
         return cand if cand.is_file() else None
 
     def table_text(self, rec: dict[str, Any]) -> str:
+        if rec.get("layout_only"):
+            page = rec.get("pdf_page")
+            end = rec.get("pdf_page_end")
+            label = f"{page}–{end}" if end and end != page else str(page)
+            source = self.doc_meta.get(rec.get("doc"), {}).get("source_pdf") or ""
+            subject = "the figure" if str(rec.get("table_id")).startswith("Fig.") else "cells and footnotes"
+            return (f"{rec.get('title') or ('Table ' + str(rec.get('table_id')))}\n"
+                    f"Read {subject} on PDF page(s) {label}. {source}#page={page}")
+        if rec.get("source") == "pdf_layout" and rec.get("layout_only") is False:
+            grid = self._path(rec.get("md"))
+            return grid.read_text(encoding="utf-8") if grid else (rec.get("markdown_excerpt") or "")
         if rec.get("structured_row"):
             return nfkc(
                 (rec.get("title") or "")
@@ -766,6 +796,14 @@ class Corpus:
                 return s
         return None
 
+    @cached_property
+    def _layout_records(self):
+        """FTS rows omit the page range, table image and original clause layout."""
+        return {
+            rec["id"]: rec for group in (self.sections, self.tables, self.equations) for rec in group
+            if rec.get("id") and self.doc_meta.get(rec.get("doc"), {}).get("index_source") == "pdf_layout"
+        }
+
     # ----- hit shaping -----
     def _hit(
         self,
@@ -799,6 +837,7 @@ class Corpus:
         else:
             part_out = part if part in ("standard", "commentary") else "standard"
         edition = rec.get("edition") or self.edition_for(rec.get("doc"))
+        meta = self.doc_meta.get(rec.get("doc")) or {}
         return {
             "found": found,
             "kind": kind,
@@ -809,6 +848,12 @@ class Corpus:
             "table_id": rec.get("table_id"),
             "part": part_out,
             "pdf_page": rec.get("pdf_page"),
+            "pdf_page_end": rec.get("pdf_page_end"),
+            "source_pdf": meta.get("source_pdf") if meta.get("index_source") == "pdf_layout" else None,
+            "layout_only": bool(rec.get("layout_only")),
+            "image": rec.get("image"),
+            "images": rec.get("images") or [],
+            "value_check": rec.get("value_check"),
             "printed_label": rec.get("printed_label") or rec.get("printed_label_qualified"),
             "printed_label_qualified": rec.get("printed_label_qualified"),
             "collection": collection,
@@ -941,9 +986,12 @@ class Corpus:
         return list(dict.fromkeys(ids))
 
     def _doc_ok(self, rec: dict[str, Any], doc: Optional[str]) -> bool:
-        if not doc:
-            return True
         resolved = resolve_doc(doc)
+        if not resolved or resolved == "specification":
+            if rec.get("doc") == IS800_LEGACY and IS800_CURRENT in self.doc_meta:
+                return False
+            if not resolved:
+                return True
         if rec.get("doc") == resolved:
             return True
         if rec.get("collection") == resolved:
@@ -1136,6 +1184,7 @@ class Corpus:
         recs_real = []
         recs_null = []
         qlow = tid_cmp.lower()
+        sub_key = re.sub(r"^(\d+)\(?([a-z])\)?$", r"\1\2", qlow)
         for t in self.tables:
             if not self._doc_ok(t, doc):
                 continue
@@ -1149,6 +1198,8 @@ class Corpus:
             if lab and lab == qlow:
                 match = True                      # IS 811 engine label (CLR100X50X15X2) is an exact key
             elif rid_l and rid_l == qlow:
+                match = True
+            elif re.fullmatch(r"\d+[a-z]", sub_key) and rid_l.replace("(", "").replace(")", "") == sub_key:
                 match = True
             elif is_fig:
                 # K07: "Fig. 1" must not match "Fig. 10" / "Fig. 11" by substring
@@ -1206,7 +1257,11 @@ class Corpus:
         ]
         if exact_id:
             recs = exact_id
-        elif re.fullmatch(r"\d+[A-Za-z]?", tid_cmp):
+        elif re.fullmatch(r"\d+[a-z]", sub_key):
+            recs = [t for t in recs if re.sub(r"[() ]", "", str(t.get("table_id") or "")).lower() == sub_key]
+            if not recs:
+                return dict(self._miss(query, "exact_table"), found=False)
+        elif re.fullmatch(r"\d+", tid_cmp):
             # A bare BIS table number with no table of that id (IS 800 prints Table 9 and Table 13 only as
             # 9(a)-(c) / 13(a)-(b)): the loose matches above are other tables that merely MENTION "9" and
             # must never come back as the exact answer. Its sub-tables are the answer; else nothing is.
@@ -1590,8 +1645,38 @@ class Corpus:
             res["not_tabulated_in"] = not_tab
         return res
 
-    def apply_conflicts(self, query: str, result: dict[str, Any]) -> dict[str, Any]:
-        """R-factor queries: IS 1893 Table 9 first; IS 800 Table 23 flagged."""
+    def apply_conflicts(self, query: str, result: dict[str, Any], doc=None, limit=12) -> dict[str, Any]:
+        """Ground response-reduction queries in the provisions for the requested edition."""
+        if not re.search(r"response[ -]+reduction|\bR[ -]+(?:factor|value|for)\b", query, re.I):
+            return result
+        resolved = resolve_doc(doc)
+        if resolved not in (None, "specification", IS800_CURRENT):
+            return result
+        if IS800_CURRENT in self.doc_meta:
+            groups = (
+                ("18.3.2", r"\b(?:OCBF|SCBF|SEBF|OEBF|CBF|EBF|braced)\b"),
+                ("18.3.3", r"\b(?:OMF|OMRF|SMF|SMRF|moment)\b"),
+                ("18.3.4", r"\b(?:NDF|non[ -]?ductile)\b"),
+                ("18.3.5", r"\b(?:industrial|single[ -]storey)\b"),
+            )
+            selected = [sid for sid, pattern in groups if re.search(pattern, query, re.I)]
+            sids = selected + ["18.3.1"] if selected else [sid for sid, _ in groups]
+            preferred = []
+            for sid in sids:
+                clause = self.exact_section(sid, doc=IS800_CURRENT, neighbors=0, limit=1)
+                preferred.extend(clause.get("hits") or [])
+            if not preferred:
+                return result
+            if resolved != IS800_CURRENT and "IS_1893_Part_1_2016" in self.doc_meta:
+                if not selected or {"18.3.2", "18.3.3"}.intersection(selected):
+                    table = self.exact_table("9", doc="IS_1893_Part_1_2016", limit=1)
+                    preferred.extend(table.get("hits") or [])
+            ids = {h.get("id") for h in preferred}
+            others = [h for h in result.get("hits") or [] if h.get("id") not in ids]
+            return dict(result, found=True, type=result.get("type") or "fts", hits=(preferred + others)[:limit],
+                        conflict_rule="IS 800:2026 18.3 specifies system-dependent R; some systems refer to IS 1893.")
+
+        # Legacy corpora: report the older IS 800 table conflict when the earthquakes table is requested.
         conf = (self.aliases or {}).get("conflicts") or []
         if not result.get("found"):
             return result
@@ -1617,7 +1702,7 @@ class Corpus:
                     h["conflict"] = flag.get("note")
                     h["superseded_by"] = "IS 1893 (Part 1):2016 Table 9 (verify precedence)"
             result["hits"] = pref_hits + others
-            result["conflict_rule"] = "IS 1893 Table 9 governs R; IS 800 Table 23 flagged"
+            result["conflict_rule"] = "IS 1893 Table 9 governs R; IS 800:2007 Table 23 flagged"
         return result
 
     def fts(
@@ -1629,6 +1714,11 @@ class Corpus:
         limit: int = 12,
         collection: Optional[str] = None,
     ) -> dict[str, Any]:
+        steel_doc, query, conflict = is800_scope(query, doc, collection)
+        if conflict:
+            return dict(self._miss(query, "fts"), type="fts", note=conflict)
+        if steel_doc:
+            doc, collection = steel_doc, "specification"
         # "... IS 800" / "IS 801 ..." in the query text becomes a document filter
         if not doc:
             m_doc = re.search(r"\bIS\s*:?\s*(\d{3,5})(?:\s*\(?\s*Part\s*(\d)\s*\)?)?(?:\s*[:-]\s*(\d{4}))?\b", query)
@@ -1670,7 +1760,7 @@ class Corpus:
         want_spec = coll in (None, "specification") and doc_r not in (OPENSEES | EXAMPLES)
         want_p2 = coll in (None, "opensees", "examples") or (coll in OPENSEES | EXAMPLES)
         spec_ids = {
-            "IS_800_2007",  # india
+            IS800_CURRENT, IS800_LEGACY,
             "AISC_341_22",
             "AISC_358_22",
             "AISI_S100",
@@ -1699,6 +1789,12 @@ class Corpus:
         for r in merged[:limit]:
             rec = r.get("rec") or {}
             text = r.get("text") or ""
+            if (self.doc_meta.get(rec.get("doc")) or {}).get("index_source") == "pdf_layout":
+                rec = self._layout_records.get(rec.get("id"), rec)
+                if "layout_only" in rec:
+                    text = self.table_text(rec)
+                elif rec.get("clause_text"):
+                    text = rec["clause_text"]
             if neighbors and rec:
                 _, neigh = self.section_extract(rec, neighbors=neighbors) if rec.get("section_id") else ([], [])
             else:
@@ -1757,6 +1853,9 @@ class Corpus:
             if resolved and resolved not in ("specification", "opensees", "examples"):
                 sql += " AND doc = ? "
                 args.append(resolved)
+            elif IS800_CURRENT in self.doc_meta:
+                sql += " AND doc != ? "
+                args.append(IS800_LEGACY)
             if not want_commentary:
                 # still allow commentary but we rank standard first via part
                 pass
@@ -1973,6 +2072,11 @@ class Corpus:
         limit: int = 12,
         collection: Optional[str] = None,
     ) -> dict[str, Any]:
+        steel_doc, query, conflict = is800_scope(query, doc, collection)
+        if conflict:
+            return dict(self._miss(query, "keyword"), type="keyword", note=conflict)
+        if steel_doc:
+            doc = steel_doc
         terms = [nfkc(t).casefold() for t in re.findall(r"\S+", query) if t]
         if not terms:
             return {"found": False, **self._miss(query, "keyword")}
@@ -2060,6 +2164,11 @@ class Corpus:
         """Lookup order: exact section/eq/table, then FTS, then keyword, then alias expansion."""
         t = (type_ or "auto").lower().strip()
         t = TYPE_MAP.get(t, t)
+        steel_doc, query, conflict = is800_scope(query, doc, collection)
+        if conflict:
+            return dict(self._miss(query, t), type=t, note=conflict)
+        if steel_doc:
+            doc, collection = steel_doc, None
         missing = self.unknown_doc(doc) or (
             self.unknown_doc(collection)
             if collection and re.match(r"(?i)^(engineering_standards?_)?(IS|BIS)[ _-]?\d", collection) else None)
@@ -2142,7 +2251,7 @@ class Corpus:
                         retry["alias_used"] = phrase
                         result = retry
         if t in ("fts", "auto", "keyword"):
-            result = self.apply_conflicts(query, result)
+            result = self.apply_conflicts(query, result, doc=doc or collection, limit=limit)
         result["purpose"] = purpose
         result["want_commentary"] = want_commentary
         return result

@@ -68,7 +68,7 @@ def test_grammar_brief_sources_continue_and_warnings():
 def test_standards_scan_guesses_stems_and_skips_converted(tmp_path):
     folder = tmp_path / "standards"; folder.mkdir()
     for n in ("IS 800-2007 General Construction in Steel.pdf", "is1893_part1_2016.pdf", "IS_875_Part_3_2015.pdf",
-              "IS 18168 2023.pdf", "IS811_Amd1.pdf", "mystery.pdf"):
+              "IS 18168 2023.pdf", "IS811_Amd1.pdf", "800_2026.pdf", "IS800_2015.pdf", "mystery.pdf"):
         (folder / n).write_bytes(b"%PDF-1.4\n")
     root = tmp_path / "grokbot"
     # the India layout: documents/standards/<STEM>/markdown/<STEM>.search.md
@@ -81,6 +81,8 @@ def test_standards_scan_guesses_stems_and_skips_converted(tmp_path):
     assert by["IS_875_Part_3_2015.pdf"]["stem"] == "IS_875_Part_3_2015"
     assert by["IS 18168 2023.pdf"]["stem"] == "IS_18168_2023"
     assert by["IS811_Amd1.pdf"]["stem"] == "IS_811_1987_Amd1_2011"
+    assert by["800_2026.pdf"]["stem"] == "IS_800_2026" and not by["800_2026.pdf"]["converted"]
+    assert by["IS800_2015.pdf"]["stem"] == ""
     assert by["mystery.pdf"]["stem"] == ""
     steps = standards.build_steps([{"pdf": by["is1893_part1_2016.pdf"]["pdf"], "stem": "IS_1893_Part_1_2016"},
                                    {"pdf": by["mystery.pdf"]["pdf"], "stem": ""}], str(folder))

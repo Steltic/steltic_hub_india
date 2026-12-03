@@ -6,6 +6,7 @@ No module install and no BIS text: every document here is synthetic.
     python -m pytest tests/test_corpus.py -q
 """
 import json, os, pathlib, socket, subprocess, sys, tempfile, time, urllib.request, zipfile
+from contextlib import contextmanager
 
 import pytest
 
@@ -48,7 +49,7 @@ def _synthetic_doc(root: pathlib.Path, stem: str = "IS_816_1969") -> None:
         "<!-- pdf_page=2 printed_label=2 printed_label_qualified=2 part=standard -->\n\n"
         "## 2. ZEBRA WIDGETS\n\n2.1 A placeholder clause about zebra widgets and quokka fasteners.\n", encoding="utf-8")
     (d / "indexes" / "documents.json").write_text(json.dumps([{
-        "id": stem, "title": "synthetic", "edition": "1969", "source_pdf": "/nowhere/x.pdf",
+        "id": stem, "title": "synthetic", "edition": stem.rsplit("_", 1)[-1], "source_pdf": "/nowhere/x.pdf",
         "searchable_markdown": f"documents/standards/{stem}/markdown/{stem}.search.md"}]), encoding="utf-8")
     secs = [{"doc": stem, "section_id": sid, "title": t, "part": "standard", "pdf_page": p, "printed_label": str(p),
              "parent": None, "children": [], "synthetic": False, "source": "test"}
@@ -95,7 +96,9 @@ def test_bundled_tooling_carries_no_licensed_data():
     assert not list(SCRIPTS.rglob("*.csv")) and not list(SCRIPTS.rglob("*_recovered.md"))
     aliases = json.loads((SCRIPTS / "aliases.json").read_text(encoding="utf-8"))
     assert set(aliases) == {"synonym_groups", "eq_id_aliases", "id_aliases", "conflicts", "notes"}
-    for p in SCRIPTS.iterdir():
+    for p in SCRIPTS.rglob("*"):
+        if not p.is_file() or "__pycache__" in p.relative_to(SCRIPTS).parts:
+            continue
         t = p.read_text(encoding="utf-8").lower()
         assert "maroubra" not in t, p.name                            # no licensee detail of anyone's watermark
 
@@ -165,6 +168,30 @@ def _post(url: str, body: dict) -> dict:
         return json.loads(r.read().decode("utf-8"))
 
 
+@contextmanager
+def _query_server(script, root):
+    port = _free_port()
+    env = {k: v for k, v in os.environ.items() if k not in ("RAG_API_TOKEN", "RAG_QUERY_LOG")}
+    proc = subprocess.Popen([sys.executable, str(script), "--root", str(root), "--port", str(port),
+                             "--host", "127.0.0.1"], env=env, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        base = f"http://127.0.0.1:{port}"
+        for _ in range(100):
+            try:
+                _get(base + "/healthz")
+                break
+            except OSError:
+                if proc.poll() is not None:
+                    pytest.fail(f"{script.name} exited during startup")
+                time.sleep(0.1)
+        else:
+            pytest.fail(f"{script.name} did not start")
+        yield base
+    finally:
+        proc.terminate()
+        proc.wait(timeout=10)
+
+
 @pytest.mark.parametrize("built", [True, False])
 def test_grounding_server_starts_on_an_empty_corpus(tmp_path, built):
     """A fresh install has no document: the server starts and every question is 'not in the corpus', never a 5xx
@@ -175,19 +202,8 @@ def test_grounding_server_starts_on_an_empty_corpus(tmp_path, built):
     if not built:
         for f in ("search/spec_fts.sqlite", "indexes/documents.json"):
             (root / f).unlink()
-    port = _free_port()
-    proc = subprocess.Popen([sys.executable, str(MOD / "rag_server.py"), "--root", str(root), "--port", str(port)],
-                            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-    try:
-        base = f"http://127.0.0.1:{port}"
-        for _ in range(100):
-            try:
-                st = _get(base + "/healthz")
-                break
-            except OSError:
-                time.sleep(0.1)
-        else:
-            pytest.fail("grounding server did not start")
+    with _query_server(MOD / "rag_server.py", root) as base:
+        st = _get(base + "/healthz")
         assert st["ok"] and st["empty"] and st["indexed_docs"] == []
         for body in ({"query": "basic wind speed Chennai", "collection": "engineering_standards_IS875_P3"},
                      {"query": "", "clause": "7.2.6", "collection": "engineering_standards_IS1893"},
@@ -196,9 +212,96 @@ def test_grounding_server_starts_on_an_empty_corpus(tmp_path, built):
             assert out["results"] == [] and "not in the corpus" in out["note"], out
         with urllib.request.urlopen(base + "/", timeout=10) as r:
             assert "The IS corpus on this PC is empty" in r.read().decode("utf-8")
-    finally:
-        proc.terminate()
-        proc.wait(timeout=10)
+
+
+def test_is800_import_rebuild_and_edition_scoping(tmp_path):
+    current, legacy = "IS_800_2026", "IS_800_2007"
+    assert _post_install(tmp_path).returncode == 0
+    root = tmp_path / "grokbot"
+    _synthetic_doc(root, legacy)
+    assert _run("build_index.py", "--no-repair", "--root", root, root=root).returncode == 0
+    q = _run("search.py", "exact_section", "2.1", "--doc", "IS 800", "--root", root, root=root)
+    missing = json.loads(q.stdout)
+    assert not missing["found"] and missing["document"] == current
+
+    package = tmp_path / "package"
+    for stem in (current, legacy):
+        _synthetic_doc(package, stem)
+    rel = f"documents/standards/{current}"
+    doc = package / rel
+    src_pdf = f"{rel}/original/fixture.pdf"
+    for name in ("fixture.pdf", "unrelated.pdf"):
+        (doc / "original").mkdir(exist_ok=True)
+        (doc / "original" / name).write_bytes(b"synthetic local source")
+    doc_idx = doc / "indexes" / "documents.json"
+    meta = json.loads(doc_idx.read_text())
+    meta[0].update(index_source="pdf_layout", source_pdf=src_pdf)
+    doc_idx.write_text(json.dumps(meta))
+    sec_idx = doc / "indexes" / "sections.json"
+    secs = json.loads(sec_idx.read_text())
+    clause = "2.1 Recorded current quokka clause with a continuation."
+    secs[1].update(clause_text=clause, pdf_page_end=3)
+    secs.append(dict(secs[1], section_id="18.3.3", title="Synthetic R factor", clause_text="Synthetic frame note"))
+    sec_idx.write_text(json.dumps(secs))
+    table = dict(doc=current, part="standard", table_id="8(A)", pdf_page=2, pdf_page_end=3, printed_label="ii",
+                 title="Table 8(A) Synthetic raccoon grid", caption_verified=True, layout_only=True,
+                 markdown_excerpt="synthetic grid contents for search only", image=f"{rel}/tables/grid.png")
+    (doc / "tables").mkdir()
+    (package / table["image"]).write_bytes(b"synthetic table image")
+    grid = dict(table, table_id="9", title="Table 9 Synthetic grid", layout_only=False, source="pdf_layout",
+                md=f"{rel}/tables/grid.md", value_check="Synthetic test review")
+    (package / grid["md"]).write_text("Synthetic checked grid", encoding="utf-8")
+    (doc / "indexes" / "tables.json").write_text(json.dumps([table, grid]))
+    bundle = tmp_path / "fixed.zip"
+    with zipfile.ZipFile(bundle, "w") as zf:
+        for file in package.rglob("*"):
+            if file.is_file():
+                zf.write(file, file.relative_to(package).as_posix())
+    imported = _run("import_corpus_zip.py", bundle, "--root", root, root=root)
+    assert imported.returncode == 0, imported.stdout + imported.stderr
+    assert (root / src_pdf).read_bytes() == b"synthetic local source"
+    assert not (root / rel / "original" / "unrelated.pdf").exists()
+    assert _run("build_index.py", "--root", root, root=root).returncode == 0
+    assert (root / rel / "indexes" / "sections.json").read_bytes() == sec_idx.read_bytes()
+    manifest = json.loads((root / "INDIA_MANIFEST.json").read_text(encoding="utf-8"))
+    assert manifest["collections"]["engineering_standards_IS800"] == current
+    assert manifest["collections"]["engineering_standards_IS800_2007"] == legacy
+
+    for script in (MOD / "rag_server.py", root / "scripts" / "serve_http.py"):
+        with _query_server(script, root) as base:
+            def ask(**fields):
+                return _post(base + "/query", fields)
+
+            for selector in ({"collection": "engineering_standards_IS800"}, {"collection": "standards"},
+                             {"stem": "IS800-2026"}, {"doc": "IS 800 : 2026"}):
+                hit = ask(type="exact_section", query="2.1", context_neighbors=0, **selector)["results"][0]
+                assert hit["source"] == current and hit["edition"] == "2026" and clause in hit["text"]
+                assert hit["pdf_page"] == 2 and hit["pdf_page_end"] == 3 and hit["source_pdf"] == src_pdf
+            for kind in ("auto", "fts", "keyword", "exact_section"):
+                text = "2.1" if kind == "exact_section" else "zebra"
+                hits = ask(type=kind, query=text, collection="standards")["results"]
+                assert hits and {h["source"] for h in hits} == {current}, (script, kind)
+                hits = ask(type=kind, query=f"IS 800:2007 {text}", collection="standards")["results"]
+                assert hits and {h["source"] for h in hits} == {legacy}, (script, kind)
+            old = ask(collection="engineering_standards_IS800", stem=legacy, clause="2.1")["results"]
+            assert old and {h["source"] for h in old} == {legacy}
+            for selectors in ({"query": "IS 800:2099 quokka"}, {"query": "quokka", "stem": "IS800_2099"},
+                              {"query": "quokka", "doc": current, "stem": legacy}):
+                assert not ask(collection="engineering_standards_IS800", **selectors)["results"]
+            hit = ask(collection="IS800", type="exact_table", query="Table 8a")["results"][0]
+            assert hit["source"] == current and hit["image"] == table["image"] and hit["layout_only"]
+            assert (root / hit["image"]).is_file()
+            assert hit["pdf_page_end"] == 3 and "for search only" not in hit["text"]
+            assert f"{src_pdf}#page=2" in hit["text"]
+            verified = ask(collection="IS800", type="exact_table", query="9")["results"][0]
+            assert "Synthetic checked grid" in verified["text"] and "for search only" not in verified["text"]
+            assert verified["value_check"] == "Synthetic test review"
+            hits = ask(collection="IS800", query="R factor for OMF")["results"]
+            assert hits[0]["section"] == "18.3.3" and {h["source"] for h in hits} == {current}
+            if script.name == "rag_server.py":
+                rebuilt = _run("build_index.py", "--no-repair", "--root", root, root=root)
+                assert rebuilt.returncode == 0, rebuilt.stdout + rebuilt.stderr
+                assert ask(collection=legacy, type="exact_section", query="2.1")["results"][0]["source"] == legacy
 
 
 # ---------------------------------------------------------------- Import fixed corpus

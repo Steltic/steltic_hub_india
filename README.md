@@ -41,7 +41,7 @@ Steltic Hub India brings HR steel (IS 800), cold-formed steel (IS 801 / IS 811),
 
 | module id | name in the window | repo | what it is |
 |---|---|---|---|
-| `steltic_india` | HR Steel (IS 800) | [Steltic/steltic_india](https://github.com/Steltic/steltic_india) | hot-rolled steel design agent: IS 800:2007 limit state, IS 875 loads, IS 1893 (Part 1):2016 + Amd 1/2 seismic, IS 18168:2023 detailing; 20 `IN_Ex1 … IN_Ex20` example briefs, most common building types first (IN_Ex1–IN_Ex5, the PEB sheds, with the PEB release) |
+| `steltic_india` | HR Steel (IS 800) | [Steltic/steltic_india](https://github.com/Steltic/steltic_india) | hot-rolled steel design agent: IS 800 limit state, IS 875 loads, IS 1893 (Part 1):2016 + Amd 1/2 seismic, IS 18168:2023 detailing; 20 `IN_Ex1 … IN_Ex20` example briefs, most common building types first (IN_Ex1–IN_Ex5, the PEB sheds, with the PEB release) |
 | `steltic_CFS_india` | CFS (IS 801) + IS 800 braced frames | [Steltic/steltic_CFS_india](https://github.com/Steltic/steltic_CFS_india) | cold-formed members (studs, tracks, joists, purlins, girts) to IS 801 / IS 811 working stress, the lateral system a hot-rolled IS 800 Section 12 braced or moment frame; 15 `IN_CFS_Ex*` briefs |
 | `steltic_openbim_india` | openBIM India | [Steltic/steltic_openBIM_india](https://github.com/Steltic/steltic_openBIM_india) | metric drawing sets and IFC4 models from HR and CFS jobs, plus IFC import and model review |
 | `steltic_nonlinear_india` | Nonlinear (SNL-IN) | [Steltic/steltic_nonlinear_india](https://github.com/Steltic/steltic_nonlinear_india) | pushover, NLRHA and the direct design method on an HR Steel package, the IS 1893 elastic spectrum at DBE and MCE, the four-analyses sheet, the Feedback loops. **IS 1893 (Part 1):2016 provides no acceptance criteria for nonlinear analysis; results are for information** — no verdict is printed |
@@ -442,7 +442,7 @@ It holds `documents/standards/<STEM>/` (one folder per converted standard), `ind
 1. **Modules → IS corpus → Install**, then **Install PDF converter (Docling 2.123.1)** once (a large
    download, the ML stack).
 2. Put your licensed BIS PDFs in `<data>/grokbot/pdfs` (or any folder). **Admin → Standards** scans the
-   folder, guesses each PDF's canonical stem (`IS_800_2007`, `IS_1893_Part_1_2016`,
+   folder, guesses each PDF's canonical stem (`IS_800_2026`, `IS_1893_Part_1_2016`,
    `IS_875_Part_3_2015` …; correct any it got wrong), and **Queue the conversions** runs one Convert per
    PDF, then **Rebuild index**, then **Validate corpus**. Or, one PDF at a time: IS corpus →
    **Convert** (with its canonical stem), then **Rebuild index**, then **Validate corpus**.
@@ -522,17 +522,20 @@ full-text and exact-id index that the bundled `scripts/build_index.py` builds ov
 you converted. No embeddings, no vector store, nothing leaves the machine.
 
 The collections the agents ask for (the names in `steltic_india`'s `india_collections.py`) map onto
-the canonical corpus stems: `engineering_standards_IS800` → `IS_800_2007`,
+the canonical corpus stems: `engineering_standards_IS800` → `IS_800_2026`,
 `IS875_P1 … P5` → `IS_875_Part_1_2026 … Part_5_1987`, `IS1893` → `IS_1893_Part_1_2016` (Amd 1 and 2
 consolidated in the served text), `IS18168` → `IS_18168_2023`, `IS801`, `IS811`, `IS808`, `IS1161`,
 `IS2062`, `IS816`, `IS9595`, `IS4000`. A `clause` becomes an exact section / equation / table lookup
 first, everything else goes through the corpus's own retrieval with its alias table, town lookup
 (IS 875-3 Annex A / IS 1893 Annex E, spelling variants included; a town in neither annex answers
 `not_tabulated`) and US-term trap (`SDS`, `Cd`, `Ω0` … answer `found:false` with the IS equivalent).
-The bridge relays that reason in `note` so an agent knows *why* it got nothing. Every hit is verbatim
-text of your converted document and carries `authoritative: true`. The quality grade per stem (PASS /
+The bridge relays that reason in `note` so an agent knows *why* it got nothing. Clause hits include source text, edition, and page. A table indexed from its layout can instead return the location of its original grid. The quality grade per stem (PASS /
 REPAIRED / DEGRADED / UNREVIEWED, from the corpus-fix step's `quality.json`) is on the Corpus tab and on
-`/healthz`. A stem you have not converted answers `<stem> is not in the corpus`. An empty corpus answers
+`/healthz`. With both IS 800 editions installed, unqualified searches use the 2026 edition. Request
+`IS_800_2007` or `engineering_standards_IS800_2007` to query legacy work. A dated request
+can only return its requested edition. Source-native records carry the PDF page and the local
+source path. For a table marked `layout_only`, read the cells in the cited original or table image.
+A stem you have not converted answers `<stem> is not in the corpus`. An empty corpus answers
 every question "not in the corpus", never an error.
 
 HR Steel and CFS declare `server.requires: ["engineering_rag_india"]` and
@@ -665,7 +668,7 @@ it starts goes through `POST /api/run/…` exactly as a click on that tab would.
   `continues`), a model-server outage is waited out for as long as it takes rather than failing the
   step, and a pause is continued a few times by itself.
 * **Standards** — a folder of licensed BIS PDFs becomes a queue of corpus conversions (one `convert`
-  per PDF with its canonical stem — `IS_800_2007`, `IS_1893_Part_1_2016`, `IS_875_Part_3_2015`,
+  per PDF with its canonical stem — `IS_800_2026`, `IS_1893_Part_1_2016`, `IS_875_Part_3_2015`,
   `IS_18168_2023` … — then `index`, then `validate`). This is the first pass of *Building the IS
   corpus*; the corpus starts empty.
 * **Help** — questions about how Steltic works, answered from the hub source, the module checkouts
@@ -783,7 +786,7 @@ identity; the differences are in what it fronts and what the bundled modules rea
 | example briefs | `ex1 … ex35` / `redesign` (HR), `ex1 … ex30` (CFS) | `in1 … in20` (the 20 `IN_Ex*` briefs) / `in1 … in15` (the 15 `IN_CFS_Ex*` briefs), most common types first |
 | brief fields | SDC, Ss / S1, site class, risk category, ft / psf / mph | zone II–V, Z, soil type I–III, importance factor I, R, Vb (m/s), imposed loads (kN/m²), IS 2062 (Part 1) grade; every label in SI |
 | corpus | `steltic_grokbot` + the "phase2" OpenSees / examples data; the user converts AISC / ASCE / AISI PDFs | the hub bundles the corpus tooling and ships no standard text; the user converts their own licensed BIS PDFs, has a frontier LLM agent fix the first pass (`CORPUS_FIX_LLM_INSTRUCTIONS.md`) and imports the result; no OpenSees or examples collections |
-| grounding bridge | collections `engineering_standards_A360 …` → `AISC_360_22 …` | `engineering_standards_IS800 …` → `IS_800_2007 …`; the corpus's US-term trap and town lookup relayed in `note` |
+| grounding bridge | collections `engineering_standards_A360 …` → `AISC_360_22 …` | `engineering_standards_IS800 …` → `IS_800_2026 …`; the corpus's US-term trap and town lookup relayed in `note` |
 | Nonlinear tabs | Run, Review (`snl review`, LLM), Feedback, Site hazard (USGS), Design criteria, Inspect, Compare, Mesh | Run (IS 1893 DBE / MCE levels), Review (`snl review`, LLM, IS corpus), Feedback, IS 1893 spectrum, Design criteria, Inspect, Compare, Mesh — no USGS; informative results, no verdict (D7) |
 | Design variations | AISC package (kip, ft, psf, `framework_screen`, ρ / Ax) | India package (`drift_table`, `seismic_calc`, `load_plan`, `irregularity`, `gates`, `design_status`; t, kg/m², kN, INR rates); IS library and prompts |
 | Probabilistic | LRFD, φ taken out of φRn, ASCE 7-22 combinations | IS 800 design strengths with γm, the package's `load_plan` combinations, IS 1893 drift limit |

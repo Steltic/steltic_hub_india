@@ -303,7 +303,7 @@ function renderStandards(m) {
   }
   pane.append(el('div', { class: 'card' },
     el('label', { class: 'f' }, 'Folder'), el('div', { class: 'row' }, el('div', { class: 'grow' }, folder), el('button', { onclick: doScan }, 'Scan'), msg),
-    el('p', { class: 'note', style: 'margin-top:6px' }, 'Leave empty for the IS corpus workspace\'s own standards folder. Stems are guessed from the file names (IS_800_2007, IS_1893_Part_1_2016, IS_875_Part_3_2015 …) -- correct any that are wrong; the retrieval ids and the engineering_standards_IS* collections depend on them.'),
+    el('p', { class: 'note', style: 'margin-top:6px' }, 'Leave empty for the IS corpus workspace\'s own standards folder. Stems are guessed from the file names (IS_800_2026, IS_1893_Part_1_2016, IS_875_Part_3_2015 …) -- correct any that are wrong; the retrieval ids and the engineering_standards_IS* collections depend on them.'),
     table, acts));
   m.append(pane);
   doScan();

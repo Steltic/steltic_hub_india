@@ -88,7 +88,7 @@ The hub ships no standard text: the IS corpus starts empty, and this queue is it
 BIS PDFs you licensed yourself — a conversion takes hours (Docling at full accuracy, OCR on the scanned
 prints). The **Standards** tab scans a folder (default: the IS corpus workspace's `grokbot/pdfs`, where
 the index repair also looks for a PDF), guesses each PDF's canonical
-stem from its file name (`IS_800_2007`, `IS_1893_Part_1_2016`, `IS_875_Part_3_2015`, `IS_18168_2023` …
+stem from its file name (`IS_800_2026`, `IS_800_2007`, `IS_1893_Part_1_2016`, `IS_875_Part_3_2015`, `IS_18168_2023` …
 — correct any it got wrong; the retrieval ids and the `engineering_standards_IS*` collections depend
 on them), marks the ones already converted (`grokbot/documents/standards/<STEM>/markdown/<STEM>.search.md`),
 and **Queue the conversions** turns the ticked rows into a plan: one `convert` step per PDF

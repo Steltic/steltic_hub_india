@@ -482,7 +482,7 @@
       "flag": {
         "doc": "IS_800_2007",
         "table_id": "23",
-        "note": "IS 800 Table 23 R values differ from IS 1893 (Part 1):2016 Table 9; superseded_by: IS 1893:2016 Table 9 (verify precedence)"
+        "note": "IS 800:2007 Table 23 R values differ from IS 1893 (Part 1):2016 Table 9; superseded_by: IS 1893:2016 Table 9 (verify precedence)"
       }
     }
   ],

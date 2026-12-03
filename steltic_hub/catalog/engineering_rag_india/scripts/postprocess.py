@@ -3665,6 +3665,13 @@ def run(
     indexes_dir: Optional[Path] = None,
     pdf: Optional[Path] = None,
 ) -> dict[str, Any]:
+    doc_index = doc_dir / "indexes" / "documents.json"
+    if doc_index.is_file():
+        docs = json.loads(doc_index.read_text(encoding="utf-8"))
+        meta = (docs[0] if isinstance(docs, list) and docs else docs) or {}
+        if meta.get("index_source") == "pdf_layout":
+            LOG.info("Keeping source-native indexes for %s; use Rebuild index to refresh search.", doc_dir.name)
+            return {"stem": doc_dir.name, "index_source": "pdf_layout"}
     chunks_dir = doc_dir / "structured" / "chunks"
     if not chunks_dir.is_dir() or not any(chunks_dir.glob("*.json")):
         LOG.info("No Docling chunks in %s; husk-backfill existing indexes", doc_dir)
@@ -3883,6 +3890,8 @@ def repair_bis_doc_indexes(doc_dir: Path, *, pdf: Optional[Path] = None, write: 
 
     docs = _load("documents.json")
     doc0 = (docs[0] if isinstance(docs, list) and docs else docs) or {"id": stem}
+    if doc0.get("index_source") == "pdf_layout":
+        return {"stem": stem, "index_source": "pdf_layout"}
     old_secs = _load("sections.json")
     old_tbls = _load("tables.json")
     old_eqs = _load("equations.json")

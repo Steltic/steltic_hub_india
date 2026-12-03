@@ -40,6 +40,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from retrieval import Corpus, resolve_doc  # noqa: E402
+from is800_editions import scope as is800_scope
 
 GROUPS = {"", "specification", "spec", "standards", "india", "is_bis", "all"}
 _DOCLIKE = re.compile(r"(?i)^(?:engineering_standards?_)?(?:IS|BIS)[ _-]?\d")
@@ -52,6 +53,9 @@ def resolve_target(payload: dict, corpus: Corpus) -> tuple[str | None, str | Non
     """-> (stem to search or None for all documents, error note or None)."""
     s = (payload.get("stem") or payload.get("doc") or "").strip()
     coll = (payload.get("collection") or "").strip()
+    edition, _, conflict = is800_scope(str(payload.get("query") or ""), coll, payload.get("stem"), payload.get("doc"))
+    if edition or conflict:
+        return edition, conflict or None
     if s:
         return resolve_doc(s), None
     if coll.lower() in GROUPS:
@@ -80,7 +84,7 @@ def clause_type(clause: str, requested: str) -> str:
 def _hit_out(h: dict) -> dict:
     kind = h.get("kind") or ""
     tid, sid, eid = h.get("table_id"), h.get("section_id"), h.get("eq_id")
-    if kind == "table" and tid:
+    if tid and (kind == "table" or kind in ("fts", "keyword") and not eid):
         section = str(tid) if (str(tid).startswith("Fig. ") or str(tid).endswith("-shape")) else f"Table {tid}"
     elif kind == "equation" and eid:
         section = eid
@@ -89,7 +93,10 @@ def _hit_out(h: dict) -> dict:
     return {"text": h.get("text") or "", "source": h.get("doc"), "doc": h.get("doc"), "section": section,
             "section_id": sid, "table_id": tid, "eq_id": eid, "page": h.get("pdf_page"),
             "printed_page": h.get("printed_label"), "id": h.get("id"), "score": h.get("score"),
-            "title": h.get("title"), "kind": kind, "edition": h.get("edition")}
+            "title": h.get("title"), "kind": kind, "edition": h.get("edition"),
+            "pdf_page": h.get("pdf_page"), "pdf_page_end": h.get("pdf_page_end"),
+            "source_pdf": h.get("source_pdf"), "image": h.get("image"), "images": h.get("images") or [],
+            "value_check": h.get("value_check"), "layout_only": bool(h.get("layout_only"))}
 
 
 def answer(corpus: Corpus, payload: dict) -> dict:
@@ -115,7 +122,7 @@ def answer(corpus: Corpus, payload: dict) -> dict:
         r = corpus.search(ct, clause, doc=stem, limit=top, neighbors=nb, want_commentary=wc)
         if r.get("found") and str(r.get("type") or "").startswith("exact_"):
             matched = str(r.get("type"))
-        elif not r.get("found") and not r.get("document_not_in_corpus") and q.strip():
+        elif not req_t.startswith("exact_") and not r.get("found") and not r.get("document_not_in_corpus") and q.strip():
             r = corpus.search("auto", q, doc=stem, limit=top, neighbors=nb, want_commentary=wc)
     else:
         r = corpus.search(req_t or "auto", q, doc=stem, limit=top, neighbors=nb, want_commentary=wc)
