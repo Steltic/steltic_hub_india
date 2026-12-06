@@ -405,11 +405,11 @@ and the EOR inputs, and the Files tab shows the rest.
 ### Drawings and IFC with openBIM India
 
 1. Open **Modules**, find **openBIM India** and click **Install**. To export a physical layout from CFS, also click **Install openBIM handoff exporter** on the installed CFS module card.
-2. Export the physical layout from the HR or CFS design job. Both exporters write `design/openbim_handoff.json` alongside the native calculations. [HR and CFS export instructions](https://github.com/Steltic/steltic_openBIM_india#use-a-native-india-job)
+2. Export the physical layout from the HR or CFS design job. A finished HR PEB job writes `design/openbim_handoff.json` itself at the end of the design, with the plates, bolts and anchors of its designed connections; CFS writes the same file from its exporter. [HR and CFS export instructions](https://github.com/Steltic/steltic_openBIM_india#deliver-a-native-india-job)
 3. Select the destination project in the Hub. Open **openBIM India → Steltic import**, select the source job and click **Import job**. The source list includes local HR and CFS jobs with an exported handoff. You can also upload a handoff file here.
 4. Open **Files** for the revision’s `drawings.pdf`, `model.ifc`, drawing register and validation certificate. Use **IFC import** to review an existing model and **IFC export** to download a model from the selected project.
 
-Find drawing sets and IFC models for 21 HR and 15 CFS buildings in the [openBIM India example index](https://github.com/Steltic/steltic_openBIM_india/blob/main/validation/README.md).
+Example drawing sets and IFC models are attached to the [openBIM India releases](https://github.com/Steltic/steltic_openBIM_india/releases).
 
 ## The LLM connection
 
